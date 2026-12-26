@@ -141,21 +141,79 @@ Optional — the browser `/overlay` view is available either way.
 
 ## Connecting to the Central Hub
 
-No code change is needed. Set it in the **Config** tab after login, or via env:
+The central hub is a separate service that stores shared inventory, telemetry, wanted items, ops, and snare lanes.  
+Repo: https://github.com/ZidoDasZibro/mongrel-hub-central
+
+You do **not** need to update the client or the hub code when the hub is hosted. Point the client at the URL.
+
+### What the hub provides
+
+- Shared telemetry (member positions for the live map)
+- Inventory scans (who has what, where)
+- Wanted items
+- Ops calendar
+- Snare / interdiction lanes
+
+### Configure the client
+
+**Option A — Config UI (preferred)**  
+1. Log in via Discord.  
+2. Open the **Config** tab.  
+3. Set **Central hub URL** (example: `http://192.168.1.10:8001` or a public host).  
+4. Set **Hub key** if the hub was started with `MONGREL_HUB_KEY`.  
+5. Save. The client picks it up without a restart.
+
+**Option B — Environment**
 
 **Linux**
 ```bash
 export MONGREL_CENTRAL_HUB="http://your-hub-host:8001"
 export MONGREL_HUB_KEY="optional-shared-key"
+python main.py
 ```
 
 **Windows (PowerShell)**
 ```powershell
 $env:MONGREL_CENTRAL_HUB = "http://your-hub-host:8001"
 $env:MONGREL_HUB_KEY = "optional-shared-key"
+python main.py
 ```
 
-The client falls back to local data if the hub is unreachable.
+### Fallback
+
+If the hub is unreachable or not configured, the client keeps working with local data:
+- Live map shows your own position
+- Local snare lanes still calculate
+- Inventory and fleet stay local
+
+### Hosting the hub (summary)
+
+Full instructions are in the central hub repo. Short version:
+
+**Linux**
+```bash
+git clone https://github.com/ZidoDasZibro/mongrel-hub-central.git
+cd mongrel-hub-central
+python3 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+export MONGREL_HUB_KEY="your-shared-secret"   # optional
+python main.py
+```
+
+**Windows**
+```powershell
+git clone https://github.com/ZidoDasZibro/mongrel-hub-central.git
+cd mongrel-hub-central
+python -m venv venv
+venv\Scripts\activate
+pip install -r requirements.txt
+$env:MONGREL_HUB_KEY = "your-shared-secret"   # optional
+python main.py
+```
+
+Hub listens on `0.0.0.0:8001` by default.  
+Then set that URL (and key, if used) in each client’s Config tab.
 
 ---
 
