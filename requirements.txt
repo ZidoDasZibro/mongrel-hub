@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+python-multipart
+sc-telemetry[grpc]
+grpcio
+pydantic
+httpx
+itsdangerous
