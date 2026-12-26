@@ -1,0 +1,21 @@
+{
+  "name": "Mongrel Hub",
+  "version": "1.1.0",
+  "device": "OpenDeck",
+  "pages": [
+    {
+      "name": "Flight",
+      "buttons": [
+        {"label": "Speed", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "ship.speed"},
+        {"label": "Alt", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "ship.altitude"},
+        {"label": "Hull", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "ship.hull"},
+        {"label": "Shield F", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "ship.shield_front"},
+        {"label": "Health", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "player.health"},
+        {"label": "O2", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "player.oxygen"},
+        {"label": "MFD", "action": "open_url", "url": "http://127.0.0.1:8000/mfd"},
+        {"label": "Deck", "action": "open_url", "url": "http://127.0.0.1:8000/deck"}
+      ]
+    }
+  ],
+  "note": "Linux OpenDeck profile skeleton. Place in ~/.config/opendeck/profiles/ and adapt buttons to OpenDeck's action format. Polls /api/telemetry/latest or opens browser views."
+}

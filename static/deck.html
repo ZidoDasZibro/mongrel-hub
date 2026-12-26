@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Mongrel Hub Deck</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        body { padding: 0.25rem; background: #0a0e17; }
+        .deck-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 0.25rem;
+        }
+        .deck-btn {
+            background: #111827;
+            border: 1px solid #1e293b;
+            border-radius: 6px;
+            padding: 0.5rem;
+            text-align: center;
+            min-height: 70px;
+            font-size: 0.75rem;
+        }
+        .deck-btn .val { font-size: 1.1rem; font-weight: 700; color: #7dd3fc; }
+        .deck-btn .lbl { color: #94a3b8; font-size: 0.65rem; text-transform: uppercase; }
+    </style>
+</head>
+<body>
+    <div class="deck-grid" id="grid">
+        <div class="deck-btn"><div class="lbl">Speed</div><div class="val" id="speed">—</div></div>
+        <div class="deck-btn"><div class="lbl">Alt</div><div class="val" id="altitude">—</div></div>
+        <div class="deck-btn"><div class="lbl">Hull</div><div class="val" id="hull">—</div></div>
+        <div class="deck-btn"><div class="lbl">Shield F</div><div class="val" id="shield-front">—</div></div>
+        <div class="deck-btn"><div class="lbl">Health</div><div class="val" id="health">—</div></div>
+        <div class="deck-btn"><div class="lbl">O2</div><div class="val" id="oxygen">—</div></div>
+        <div class="deck-btn"><div class="lbl">HR</div><div class="val" id="hr">—</div></div>
+        <div class="deck-btn"><div class="lbl">QT</div><div class="val" id="fuel-qt">—</div></div>
+    </div>
+    <script>
+        setInterval(async () => {
+            try {
+                const r = await fetch("/api/telemetry/latest");
+                const d = await r.json();
+                if (d.status === "error") return;
+                const ship = d.ship || {};
+                const player = d.player || {};
+                const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v != null ? v : "—"; };
+                set("speed", ship.speed != null ? Math.round(ship.speed) : null);
+                set("altitude", ship.altitude != null ? Math.round(ship.altitude) : null);
+                set("hull", ship.hull != null ? ship.hull + "%" : null);
+                set("shield-front", ship.shield_front != null ? ship.shield_front + "%" : null);
+                set("health", player.health != null ? player.health + "%" : null);
+                set("oxygen", player.oxygen != null ? player.oxygen + "%" : null);
+                set("hr", player.heart_rate);
+                set("fuel-qt", ship.fuel_qt != null ? ship.fuel_qt + "%" : null);
+            } catch (e) {}
+        }, 1000);
+    </script>
+</body>
+</html>

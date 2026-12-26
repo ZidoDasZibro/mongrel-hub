@@ -1,0 +1,382 @@
+// Tab switching
+document.querySelectorAll("#tabs button").forEach(btn => {
+    btn.addEventListener("click", () => {
+        document.querySelectorAll("#tabs button").forEach(b => b.classList.remove("active"));
+        document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+        btn.classList.add("active");
+        document.getElementById(btn.dataset.tab).classList.add("active");
+    });
+});
+
+// Telemetry SSE
+const statusEl = document.getElementById("connection-status");
+const evtSource = new EventSource("/api/telemetry/stream");
+
+evtSource.onopen = () => { statusEl.textContent = "Connecting…"; statusEl.style.color = "#94a3b8"; };
+evtSource.onerror = () => { statusEl.textContent = "Offline"; statusEl.style.color = "#ef4444"; };
+
+evtSource.onmessage = (event) => {
+    const d = JSON.parse(event.data);
+    if (d.status === "error" || d.source === "error") {
+        statusEl.textContent = d.message || "Error";
+        statusEl.style.color = "#ef4444";
+        return;
+    }
+    if (d.status === "live" || d.source === "real") {
+        statusEl.textContent = "Live";
+        statusEl.style.color = "#4ade80";
+    }
+
+    const ship = d.ship || {};
+    const player = d.player || {};
+    const q = d.quantum || {};
+
+    const set = (id, val) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = val != null ? val : "—";
+    };
+
+    set("ship-name", ship.name);
+    set("speed", ship.speed != null ? Math.round(ship.speed) + " m/s" : null);
+    set("altitude", ship.altitude != null ? Math.round(ship.altitude) + " m" : null);
+    set("hull", ship.hull != null ? ship.hull + "%" : null);
+    set("shield-front", ship.shield_front != null ? ship.shield_front + "%" : null);
+    set("shield-rear", ship.shield_rear != null ? ship.shield_rear + "%" : null);
+    set("shield-left", ship.shield_left != null ? ship.shield_left + "%" : null);
+    set("shield-right", ship.shield_right != null ? ship.shield_right + "%" : null);
+    set("fuel-qt", ship.fuel_qt != null ? ship.fuel_qt + "%" : null);
+    set("q-dest", q.destination);
+    set("q-eta", q.eta != null ? q.eta + "s" : null);
+
+    // Update shield face colors on hologram
+    const colorFor = (pct) => {
+        if (pct == null) return "#7dd3fc";
+        if (pct > 60) return "#4ade80";
+        if (pct > 30) return "#f59e0b";
+        return "#ef4444";
+    };
+    const setShield = (id, pct) => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.setAttribute("fill", colorFor(pct));
+            el.setAttribute("stroke", colorFor(pct));
+        }
+    };
+    setShield("shield-front-face", ship.shield_front);
+    setShield("shield-rear-face", ship.shield_rear);
+    setShield("shield-left-face", ship.shield_left);
+    setShield("shield-right-face", ship.shield_right);
+
+    // Optional voice alerts (user-configurable styles)
+    if (window._voicePrefs) {
+        const v = window._voicePrefs;
+        const style = window._voiceStyle || "urgent";
+        function speak(text) {
+            const u = new SpeechSynthesisUtterance(text);
+            if (style === "urgent") { u.rate = 1.15; u.pitch = 1.1; }
+            else if (style === "calm") { u.rate = 0.9; u.pitch = 0.95; }
+            else if (style === "formal") { u.rate = 1.0; u.pitch = 1.0; }
+            else if (style === "brief") { u.rate = 1.3; u.pitch = 1.05; }
+            if (window._voiceName) {
+                const voices = speechSynthesis.getVoices();
+                const match = voices.find(vv => vv.name === window._voiceName);
+                if (match) u.voice = match;
+            }
+            speechSynthesis.speak(u);
+        }
+        if (v.hull_critical && ship.hull != null && ship.hull < 25 && !window._hullAlerted) {
+            window._hullAlerted = true;
+            speak("Hull critical");
+        }
+        if (v.shields_low && ship.shield_front != null && ship.shield_front < 15 && !window._shieldAlerted) {
+            window._shieldAlerted = true;
+            speak("Shields low");
+        }
+        if (v.health_low && player.health != null && player.health < 30 && !window._healthAlerted) {
+            window._healthAlerted = true;
+            speak("Health low");
+        }
+        if (v.oxygen_low && player.oxygen != null && player.oxygen < 25 && !window._oxyAlerted) {
+            window._oxyAlerted = true;
+            speak("Oxygen low");
+        }
+    }
+
+    set("health", player.health != null ? player.health + "%" : null);
+    set("oxygen", player.oxygen != null ? player.oxygen + "%" : null);
+    set("hr", player.heart_rate != null ? player.heart_rate + " bpm" : null);
+    set("temp", player.temperature != null ? player.temperature + "°C" : null);
+};
+
+// Load voice prefs
+fetch("/api/config/").then(r => r.json()).then(p => {
+    window._voicePrefs = p.voice_alerts || {};
+    window._voiceStyle = p.voice_style || "urgent";
+    window._voiceName = p.voice_name || "";
+});
+
+// Hold / Refinery forms
+async function loadHold() {
+    const r = await fetch("/api/mining/hold");
+    const d = await r.json();
+    const el = document.getElementById("hold-list");
+    if (el) el.innerHTML = (d.hold || []).map(h => `${h.ore || h.name}: ${h.amount || h.quantity || 1}`).join("<br>") || "Empty";
+}
+async function loadRefinery() {
+    const r = await fetch("/api/mining/refinery");
+    const d = await r.json();
+    const el = document.getElementById("refinery-list");
+    if (el) el.innerHTML = (d.jobs || []).map(j => `${j.ore} ${j.amount || ""} — ${j.remaining_seconds != null ? Math.round(j.remaining_seconds) + "s" : "done"}`).join("<br>") || "None";
+}
+document.getElementById("hold-form")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const ore = document.getElementById("hold-ore").value.trim();
+    const amt = parseFloat(document.getElementById("hold-amt").value) || 1;
+    if (!ore) return;
+    const cur = await (await fetch("/api/mining/hold")).json();
+    const items = [...(cur.hold || []), { ore, amount: amt }];
+    await fetch("/api/mining/hold", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(items) });
+    loadHold();
+    e.target.reset();
+});
+document.getElementById("refinery-form")?.addEventListener("submit", async e => {
+    e.preventDefault();
+    const ore = document.getElementById("ref-ore").value.trim();
+    const amt = parseFloat(document.getElementById("ref-amt").value) || 0;
+    const eta = parseFloat(document.getElementById("ref-eta").value) || 0;
+    if (!ore) return;
+    await fetch("/api/mining/refinery", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ ore, amount: amt, eta_seconds: eta }) });
+    loadRefinery();
+    e.target.reset();
+});
+loadHold(); loadRefinery();
+setInterval(loadRefinery, 15000);
+async function loadLiveMap() {
+    const r = await fetch("/api/live-map/live");
+    const d = await r.json();
+    const membersEl = document.getElementById("live-members");
+    const snaresEl = document.getElementById("live-snares");
+
+    // Text lists
+    if (d.members && d.members.length) {
+        membersEl.innerHTML = "<strong>Members</strong><br>" + d.members.map(m => 
+            `<div class="stat"><span>${m.name || m.id}</span><strong>${m.ship || "—"}</strong></div>
+             <div class="note">${m.system || ""} ${m.body || ""} | x:${m.x ?? "—"} y:${m.y ?? "—"}</div>`
+        ).join("");
+    } else {
+        membersEl.textContent = d.note || "No live members. Set central hub in Config.";
+    }
+
+    if (d.snares && d.snares.length) {
+        snaresEl.innerHTML = "<strong>Snare Fields</strong><br>" + d.snares.map(s => 
+            `<div class="stat"><span>${s.name || "Lane"}</span><strong>${s.outside_comm ? "Outside comm" : "Inside range"}</strong></div>
+             <div class="note">x:${s.position.x} y:${s.position.y} z:${s.position.z ?? "—"} | radius ${s.radius_km} km</div>`
+        ).join("");
+    } else {
+        snaresEl.textContent = "No saved snare lanes yet.";
+    }
+
+    // Simple relative SVG (normalized positions)
+    const svg = document.getElementById("map-svg");
+    if (svg && (d.members?.length || d.snares?.length)) {
+        const pts = [...(d.members || []), ...(d.snares || []).map(s => ({...s.position, type: "snare", name: s.name}))];
+        const xs = pts.map(p => p.x).filter(v => v != null);
+        const ys = pts.map(p => p.y).filter(v => v != null);
+        if (xs.length && ys.length) {
+            const minX = Math.min(...xs), maxX = Math.max(...xs);
+            const minY = Math.min(...ys), maxY = Math.max(...ys);
+            const rangeX = maxX - minX || 1, rangeY = maxY - minY || 1;
+            const circles = pts.map(p => {
+                if (p.x == null || p.y == null) return "";
+                const cx = 20 + ((p.x - minX) / rangeX) * 160;
+                const cy = 20 + ((p.y - minY) / rangeY) * 100;
+                const color = p.type === "snare" ? "#f59e0b" : "#7dd3fc";
+                const r = p.type === "snare" ? 8 : 4;
+                return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}" opacity="0.8"><title>${p.name || p.id || "point"}</title></circle>`;
+            }).join("");
+            svg.innerHTML = `<rect width="200" height="140" fill="none" stroke="#1e293b"/>${circles}`;
+        }
+    }
+}
+loadLiveMap();
+setInterval(loadLiveMap, 10000);
+
+// Config
+async function loadConfig() {
+    const r = await fetch("/api/config/");
+    const p = await r.json();
+    document.getElementById("cfg-name").value = p.member_name || "";
+    document.getElementById("cfg-id").value = p.member_id || "";
+    document.getElementById("cfg-hub").value = p.central_hub || "";
+    document.getElementById("cfg-key").value = p.hub_key || "";
+    document.getElementById("cfg-webhook").value = p.discord_webhook || "";
+}
+loadConfig();
+document.getElementById("config-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const updates = {
+        member_name: document.getElementById("cfg-name").value,
+        member_id: document.getElementById("cfg-id").value,
+        central_hub: document.getElementById("cfg-hub").value,
+        hub_key: document.getElementById("cfg-key").value,
+        discord_webhook: document.getElementById("cfg-webhook").value
+    };
+    const r = await fetch("/api/config/", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(updates) });
+    const d = await r.json();
+    document.getElementById("config-result").textContent = d.saved ? "Saved." : "Failed";
+});
+async function loadFleet() {
+    const r = await fetch("/api/fleet/org");
+    const d = await r.json();
+    const el = document.getElementById("fleet-totals");
+    if (d.fleet && Object.keys(d.fleet).length) {
+        el.innerHTML = Object.entries(d.fleet)
+            .map(([ship, count]) => `<div class="stat"><span>${ship}</span><strong>${count}</strong></div>`)
+            .join("");
+    } else {
+        el.textContent = "No ships imported yet. Upload a fleetview.json.";
+    }
+}
+loadFleet();
+
+document.getElementById("import-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const file = document.getElementById("fleet-file").files[0];
+    if (!file) return;
+    const fd = new FormData();
+    fd.append("file", file);
+    const r = await fetch("/api/fleet/import-json", { method: "POST", body: fd });
+    const result = await r.json();
+    document.getElementById("import-result").textContent = JSON.stringify(result, null, 2);
+    loadFleet();
+});
+
+// Mining
+fetch("/api/mining/targets").then(r => r.json()).then(d => {
+    document.getElementById("mining-targets").innerHTML = d.targets
+        .map(t => `<div class="stat"><span>${t.ore}</span><strong>${t.value}</strong></div><div class="note">${t.note}</div>`)
+        .join("");
+});
+fetch("/api/mining/blueprints").then(r => r.json()).then(d => {
+    const el = document.getElementById("blueprints");
+    if (d.tracked && d.tracked.length) {
+        el.innerHTML = d.tracked
+            .map(b => `<div class="stat"><span>${b.item}</span><strong>${b.status}</strong></div>`)
+            .join("");
+    } else {
+        el.textContent = "No blueprints yet. Add one above.";
+    }
+});
+document.getElementById("bp-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const item = document.getElementById("bp-item").value.trim();
+    const ores = document.getElementById("bp-ores").value.split(",").map(s => s.trim()).filter(Boolean);
+    if (!item) return;
+    await fetch("/api/mining/blueprints", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({item, ores_needed: ores, status: "missing"})
+    });
+    location.reload();
+});
+
+document.getElementById("rs-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const rs = document.getElementById("rs-input").value.trim();
+    if (!rs) return;
+    const r = await fetch("/api/mining/rs", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({rs})
+    });
+    const d = await r.json();
+    const el = document.getElementById("rs-result");
+    if (d.found) {
+        el.innerHTML = `<strong>${d.ore}</strong> ×${d.nodes} (${d.rarity})<br>${d.notes || ""}`;
+    } else {
+        el.textContent = d.message || "Not found";
+    }
+});
+
+document.getElementById("break-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+        mass: parseFloat(document.getElementById("mass").value) || 0,
+        resistance: parseFloat(document.getElementById("resistance").value) || 0,
+        instability: parseFloat(document.getElementById("instability").value) || 0
+    };
+    const r = await fetch("/api/mining/break", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+    });
+    const d = await r.json();
+    document.getElementById("break-result").innerHTML =
+        `<strong>Suggested power: ${d.suggested_power_pct}%</strong> | Risk: ${d.risk}<br>` +
+        d.tips.map(t => `• ${t}`).join("<br>");
+});
+
+// Map / Snare
+document.getElementById("snare-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+        origins: [{x: parseFloat(document.getElementById("origin-x").value)||0, y: parseFloat(document.getElementById("origin-y").value)||0}],
+        destination: {x: parseFloat(document.getElementById("dest-x").value)||0, y: parseFloat(document.getElementById("dest-y").value)||0}
+    };
+    const r = await fetch("/api/map/calculate", {method:"POST", headers:{"Content-Type":"application/json"}, body: JSON.stringify(payload)});
+    const d = await r.json();
+    document.getElementById("snare-result").textContent = JSON.stringify(d, null, 2);
+});
+fetch("/api/map/lanes").then(r=>r.json()).then(d => {
+    const el = document.getElementById("lanes");
+    if (d.lanes && d.lanes.length) {
+        el.innerHTML = d.lanes.map(l => `<div class="stat"><span>${l.name}</span><strong>${l.calculation?.distance_to_destination_km || "?"} km</strong></div>`).join("");
+    } else {
+        el.textContent = "No saved lanes yet.";
+    }
+});
+
+// Org
+async function loadOrg() {
+    const me = await fetch("/api/org/me").then(r => r.json()).catch(() => ({authenticated: false}));
+    const statusEl = document.getElementById("org-status");
+    const permEl = document.getElementById("my-permissions");
+    if (me.authenticated) {
+        statusEl.innerHTML = `<div class="stat"><span>Logged in</span><strong>${me.username}</strong></div>`;
+        permEl.textContent = "Permissions: " + (me.permissions || []).join(", ");
+    } else {
+        statusEl.innerHTML = `<div class="note">Not logged in. <a href="/api/org/login" style="color:var(--accent)">Login with Discord</a></div>`;
+        permEl.textContent = "";
+    }
+
+    const ops = await fetch("/api/org/ops").then(r => r.json()).catch(() => ({upcoming: []}));
+    const opsEl = document.getElementById("ops");
+    if (ops.upcoming && ops.upcoming.length) {
+        opsEl.innerHTML = ops.upcoming.map(o => 
+            `<div class="stat"><span>${o.title || "Op"}</span><strong>${o.when || ""}</strong></div>
+             <div class="note">${o.location || ""} ${o.notes || ""}</div>`
+        ).join("");
+    } else {
+        opsEl.textContent = "No upcoming ops.";
+    }
+    if (ops.can_manage) {
+        document.getElementById("ops-form").style.display = "block";
+    }
+}
+loadOrg();
+
+document.getElementById("ops-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const title = document.getElementById("ops-title").value.trim();
+    if (!title) return;
+    await fetch("/api/org/ops", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({
+            title,
+            when: document.getElementById("ops-when").value,
+            location: document.getElementById("ops-loc").value
+        })
+    });
+    loadOrg();
+});

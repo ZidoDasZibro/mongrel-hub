@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Mongrel Hub MFD</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+    <link rel="stylesheet" href="/static/style.css">
+    <style>
+        body { padding: 0.5rem; }
+        .mfd-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+            gap: 0.5rem;
+        }
+        .mfd-tile {
+            background: var(--panel);
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 0.75rem;
+            text-align: center;
+            min-height: 80px;
+        }
+        .mfd-tile .label { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; }
+        .mfd-tile .value { font-size: 1.4rem; font-weight: 700; color: var(--accent); margin-top: 0.25rem; }
+        header { padding: 0.5rem; }
+        h1 { font-size: 1rem; }
+    </style>
+</head>
+<body>
+    <header>
+        <div class="logo">
+            <span class="badge">MH</span>
+            <h1>MFD / Compact</h1>
+        </div>
+        <div class="status" id="connection-status">Connecting…</div>
+    </header>
+    <main>
+        <div class="mfd-grid" id="mfd-grid">
+            <div class="mfd-tile"><div class="label">Speed</div><div class="value" id="speed">—</div></div>
+            <div class="mfd-tile"><div class="label">Altitude</div><div class="value" id="altitude">—</div></div>
+            <div class="mfd-tile"><div class="label">Hull</div><div class="value" id="hull">—</div></div>
+            <div class="mfd-tile"><div class="label">Shield F</div><div class="value" id="shield-front">—</div></div>
+            <div class="mfd-tile"><div class="label">Shield R</div><div class="value" id="shield-rear">—</div></div>
+            <div class="mfd-tile"><div class="label">Shield L</div><div class="value" id="shield-left">—</div></div>
+            <div class="mfd-tile"><div class="label">Shield R</div><div class="value" id="shield-right">—</div></div>
+            <div class="mfd-tile"><div class="label">Health</div><div class="value" id="health">—</div></div>
+            <div class="mfd-tile"><div class="label">Oxygen</div><div class="value" id="oxygen">—</div></div>
+            <div class="mfd-tile"><div class="label">HR</div><div class="value" id="hr">—</div></div>
+            <div class="mfd-tile"><div class="label">QT Fuel</div><div class="value" id="fuel-qt">—</div></div>
+            <div class="mfd-tile"><div class="label">Dest</div><div class="value" id="q-dest">—</div></div>
+        </div>
+        <p class="note" style="margin-top:1rem">Compact view for tablets, second screens, or Stream Deck-style displays. Open from any device on the network: http://<host-ip>:8000/mfd</p>
+    </main>
+    <script>
+        const statusEl = document.getElementById("connection-status");
+        const evtSource = new EventSource("/api/telemetry/stream");
+        evtSource.onopen = () => { statusEl.textContent = "Connecting…"; statusEl.style.color = "#94a3b8"; };
+        evtSource.onerror = () => { statusEl.textContent = "Offline"; statusEl.style.color = "#ef4444"; };
+        evtSource.onmessage = (event) => {
+            const d = JSON.parse(event.data);
+            if (d.status === "error" || d.source === "error") {
+                statusEl.textContent = d.message || "Error";
+                statusEl.style.color = "#ef4444";
+                return;
+            }
+            if (d.status === "live" || d.source === "real") {
+                statusEl.textContent = "Live";
+                statusEl.style.color = "#4ade80";
+            }
+            const ship = d.ship || {};
+            const player = d.player || {};
+            const q = d.quantum || {};
+            const set = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val != null ? val : "—"; };
+            set("speed", ship.speed != null ? Math.round(ship.speed) : null);
+            set("altitude", ship.altitude != null ? Math.round(ship.altitude) : null);
+            set("hull", ship.hull != null ? ship.hull + "%" : null);
+            set("shield-front", ship.shield_front != null ? ship.shield_front + "%" : null);
+            set("shield-rear", ship.shield_rear != null ? ship.shield_rear + "%" : null);
+            set("shield-left", ship.shield_left != null ? ship.shield_left + "%" : null);
+            set("shield-right", ship.shield_right != null ? ship.shield_right + "%" : null);
+            set("health", player.health != null ? player.health + "%" : null);
+            set("oxygen", player.oxygen != null ? player.oxygen + "%" : null);
+            set("hr", player.heart_rate);
+            set("fuel-qt", ship.fuel_qt != null ? ship.fuel_qt + "%" : null);
+            set("q-dest", q.destination);
+        };
+    </script>
+</body>
+</html>

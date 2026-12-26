@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Mongrel Hub — 3D Starmap</title>
+    <style>
+        body { margin: 0; background: #05070a; color: #e2e8f0; font-family: system-ui, sans-serif; overflow: hidden; }
+        #ui { position: absolute; top: 12px; left: 12px; z-index: 10; background: rgba(10,15,26,0.9); padding: 10px 14px; border-radius: 8px; border: 1px solid #1e293b; max-width: 320px; }
+        #ui select, #ui button, #ui input { background: #0f172a; color: #7dd3fc; border: 1px solid #334155; padding: 4px 8px; border-radius: 4px; margin: 2px; font-size: 12px; }
+        #info { position: absolute; bottom: 12px; left: 12px; z-index: 10; font-size: 12px; color: #94a3b8; }
+        #snare-panel { position: absolute; top: 12px; right: 12px; z-index: 10; background: rgba(10,15,26,0.9); padding: 10px 14px; border-radius: 8px; border: 1px solid #1e293b; width: 260px; font-size: 12px; }
+        #snare-panel h4 { margin: 0 0 6px; color: #7dd3fc; }
+        #result { margin-top: 6px; color: #4ade80; white-space: pre-wrap; }
+        canvas { display: block; }
+    </style>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+</head>
+<body>
+    <div id="ui">
+        <div><label>System <select id="system"></select></label></div>
+        <div style="margin-top:6px">
+            <button onclick="loadLive()">Refresh Live</button>
+            <button onclick="clearPoints()">Clear Points</button>
+        </div>
+        <div id="status" style="margin-top:6px; font-size:11px; color:#94a3b8">Loading…</div>
+        <div style="margin-top:8px; font-size:11px; color:#64748b">
+            Click a body/station to set Origin or Destination for snare calc.
+        </div>
+    </div>
+    <div id="snare-panel">
+        <h4>Snare Calculator</h4>
+        <div>Origin: <span id="origin-label">—</span></div>
+        <div>Dest: <span id="dest-label">—</span></div>
+        <button onclick="calculateSnare()">Calculate</button>
+        <div id="result"></div>
+        <div id="cone-note" style="margin-top:4px; color:#94a3b8; font-size:11px"></div>
+    </div>
+    <div id="info">Drag rotate · Scroll zoom · Cyan = members · Orange = snares · Click body for snare points</div>
+    <script>
+        let SYSTEMS = {};
+        let scene, camera, renderer, bodyGroup, memberGroup, snareGroup;
+        let currentSystem = "stanton";
+        let origin = null, dest = null;
+        let bodyMeshes = [];
+
+        async function loadSystems() {
+            const r = await fetch("/api/systems");
+            const d = await r.json();
+            SYSTEMS = d.systems || {};
+            const sel = document.getElementById("system");
+            sel.innerHTML = "";
+            (d.list || []).forEach(s => {
+                const opt = document.createElement("option");
+                opt.value = s.id; opt.textContent = s.name;
+                sel.appendChild(opt);
+            });
+            sel.onchange = e => loadSystem(e.target.value);
+            if (SYSTEMS.stanton) loadSystem("stanton");
+        }
+
+        function init() {
+            scene = new THREE.Scene();
+            scene.background = new THREE.Color(0x05070a);
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(0, 90, 140);
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            document.body.appendChild(renderer.domElement);
+
+            scene.add(new THREE.AmbientLight(0x404060));
+            const dir = new THREE.DirectionalLight(0xffffff, 0.55);
+            dir.position.set(40, 80, 40);
+            scene.add(dir);
+
+            bodyGroup = new THREE.Group();
+            memberGroup = new THREE.Group();
+            snareGroup = new THREE.Group();
+            scene.add(bodyGroup); scene.add(memberGroup); scene.add(snareGroup);
+
+            const starGeo = new THREE.BufferGeometry();
+            const verts = [];
+            for (let i = 0; i < 600; i++) verts.push((Math.random()-0.5)*900, (Math.random()-0.5)*900, (Math.random()-0.5)*900);
+            starGeo.setAttribute("position", new THREE.Float32BufferAttribute(verts, 3));
+            scene.add(new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0x8899aa, size: 0.7 })));
+
+            setupControls();
+            animate();
+            window.addEventListener("resize", onResize);
+        }
+
+        function loadSystem(name) {
+            currentSystem = name;
+            bodyGroup.clear();
+            bodyMeshes = [];
+            const sys = SYSTEMS[name];
+            if (!sys) return;
+            (sys.bodies || []).forEach(b => {
+                const mesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(b.r || 3, 16, 12),
+                    new THREE.MeshLambertMaterial({ color: b.color || 0x7dd3fc })
+                );
+                mesh.position.set(...(b.pos || [0,0,0]));
+                mesh.userData = { type: "body", ...b };
+                bodyGroup.add(mesh);
+                bodyMeshes.push(mesh);
+            });
+            (sys.stations || []).forEach(s => {
+                const mesh = new THREE.Mesh(
+                    new THREE.BoxGeometry(1.5, 1.5, 1.5),
+                    new THREE.MeshBasicMaterial({ color: 0xfbbf24 })
+                );
+                mesh.position.set(...(s.pos || [0,0,0]));
+                mesh.userData = { type: "station", ...s };
+                bodyGroup.add(mesh);
+                bodyMeshes.push(mesh);
+            });
+            (sys.jumps || []).forEach(j => {
+                const mesh = new THREE.Mesh(
+                    new THREE.TorusGeometry(2, 0.3, 8, 16),
+                    new THREE.MeshBasicMaterial({ color: 0xa78bfa })
+                );
+                mesh.position.set(...(j.pos || [0,0,0]));
+                mesh.userData = { type: "jump", ...j };
+                bodyGroup.add(mesh);
+                bodyMeshes.push(mesh);
+            });
+            document.getElementById("status").textContent = sys.name || name;
+        }
+
+        async function loadLive() {
+            try {
+                const r = await fetch("/api/live-map/live");
+                const d = await r.json();
+                memberGroup.clear();
+                snareGroup.clear();
+                (d.members || []).forEach(m => {
+                    if (m.x == null) return;
+                    const mesh = new THREE.Mesh(
+                        new THREE.SphereGeometry(1.1, 8, 6),
+                        new THREE.MeshBasicMaterial({ color: 0x7dd3fc })
+                    );
+                    mesh.position.set((m.x||0)*0.04, (m.z||0)*0.04, (m.y||0)*0.04);
+                    memberGroup.add(mesh);
+                });
+                (d.snares || []).forEach(s => {
+                    const p = s.position || {};
+                    const mesh = new THREE.Mesh(
+                        new THREE.SphereGeometry(2.2, 8, 6),
+                        new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.55 })
+                    );
+                    mesh.position.set((p.x||0)*0.04, (p.z||0)*0.04, (p.y||0)*0.04);
+                    snareGroup.add(mesh);
+                });
+                document.getElementById("status").textContent = `${SYSTEMS[currentSystem]?.name || ""} · ${d.total_members||0} members · ${d.total_snares||0} snares`;
+            } catch (e) {
+                document.getElementById("status").textContent = "Hub offline";
+            }
+        }
+
+        function clearPoints() {
+            origin = dest = null;
+            document.getElementById("origin-label").textContent = "—";
+            document.getElementById("dest-label").textContent = "—";
+            document.getElementById("result").textContent = "";
+        }
+
+        async function calculateSnare() {
+            if (!origin || !dest) {
+                document.getElementById("result").textContent = "Set origin and destination first (click bodies).";
+                return;
+            }
+            const payload = {
+                origins: [{ x: origin.pos[0], y: origin.pos[2], z: origin.pos[1] }],
+                destination: { x: dest.pos[0], y: dest.pos[2], z: dest.pos[1] }
+            };
+            const r = await fetch("/api/map/calculate", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(payload) });
+            const d = await r.json();
+            document.getElementById("result").textContent = d.snare_position
+                ? `Pos: ${d.snare_position.x}, ${d.snare_position.y}, ${d.snare_position.z}\nCoverage: ${d.coverage_pct}%\nOutside comm: ${d.outside_comm_array ? "yes" : "no"}`
+                : (d.error || "Calc failed");
+            if (d.snare_position) {
+                // Draw translucent cone/sphere at calculated position
+                const pos = d.snare_position;
+                const mesh = new THREE.Mesh(
+                    new THREE.SphereGeometry(4, 12, 10),
+                    new THREE.MeshBasicMaterial({ color: 0xf59e0b, transparent: true, opacity: 0.35, wireframe: true })
+                );
+                mesh.position.set(pos.x || 0, pos.z || 0, pos.y || 0);
+                snareGroup.add(mesh);
+                document.getElementById("cone-note").textContent = "Orange wireframe sphere marks calculated snare zone.";
+            }
+        }
+
+        function setupControls() {
+            let dragging = false, prev = { x: 0, y: 0 };
+            const raycaster = new THREE.Raycaster();
+            const mouse = new THREE.Vector2();
+
+            renderer.domElement.addEventListener("pointerdown", e => { dragging = true; prev = { x: e.clientX, y: e.clientY }; });
+            renderer.domElement.addEventListener("pointerup", e => {
+                if (Math.abs(e.clientX - prev.x) < 4 && Math.abs(e.clientY - prev.y) < 4) {
+                    // click
+                    mouse.x = (e.clientX / window.innerWidth) * 2 - 1;
+                    mouse.y = -(e.clientY / window.innerHeight) * 2 + 1;
+                    raycaster.setFromCamera(mouse, camera);
+                    const hits = raycaster.intersectObjects(bodyMeshes);
+                    if (hits.length) {
+                        const ud = hits[0].object.userData;
+                        if (!origin) {
+                            origin = ud;
+                            document.getElementById("origin-label").textContent = ud.name || ud.id;
+                        } else if (!dest) {
+                            dest = ud;
+                            document.getElementById("dest-label").textContent = ud.name || ud.id;
+                        } else {
+                            origin = ud; dest = null;
+                            document.getElementById("origin-label").textContent = ud.name || ud.id;
+                            document.getElementById("dest-label").textContent = "—";
+                        }
+                    }
+                }
+                dragging = false;
+            });
+            renderer.domElement.addEventListener("pointermove", e => {
+                if (!dragging) return;
+                const dx = e.clientX - prev.x, dy = e.clientY - prev.y;
+                bodyGroup.rotation.y += dx * 0.005;
+                bodyGroup.rotation.x += dy * 0.005;
+                memberGroup.rotation.copy(bodyGroup.rotation);
+                snareGroup.rotation.copy(bodyGroup.rotation);
+                prev = { x: e.clientX, y: e.clientY };
+            });
+            renderer.domElement.addEventListener("wheel", e => {
+                camera.position.z = Math.max(30, Math.min(450, camera.position.z + e.deltaY * 0.12));
+            });
+        }
+
+        function onResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+        function animate() { requestAnimationFrame(animate); renderer.render(scene, camera); }
+
+        init();
+        loadSystems().then(loadLive);
+        setInterval(loadLive, 8000);
+    </script>
+</body>
+</html>

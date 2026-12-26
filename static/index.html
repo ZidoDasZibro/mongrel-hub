@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Mongrel Hub</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+    <header>
+        <div class="logo">
+            <span class="badge">MH</span>
+            <h1>Mongrel Hub</h1>
+        </div>
+        <nav id="tabs">
+            <button data-tab="flight" class="active">Flight</button>
+            <button data-tab="onfoot">On Foot</button>
+            <button data-tab="mining">Mining</button>
+            <button data-tab="fleet">Fleet</button>
+            <button data-tab="map">Map</button>
+            <button data-tab="config">Config</button>
+            <button data-tab="org">Org</button>
+        </nav>
+        <div style="display:flex; gap:0.5rem; align-items:center;">
+            <a href="/mfd" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">MFD</a>
+            <a href="/deck" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Deck</a>
+            <a href="/starmap" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Starmap</a>
+            <a href="/overlay" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Overlay</a>
+            <div class="status" id="connection-status">Connecting…</div>
+        </div>
+    </header>
+
+    <main>
+        <!-- FLIGHT -->
+        <section id="flight" class="tab active">
+            <div class="cockpit">
+                <div class="ship-hologram">
+                    <svg viewBox="0 0 200 100" class="ship-svg" id="ship-svg">
+                        <ellipse cx="100" cy="50" rx="80" ry="22" fill="none" stroke="#7dd3fc" stroke-width="1.5" opacity="0.5"/>
+                        <!-- Shield faces -->
+                        <path id="shield-front-face" d="M70 30 L130 30 L140 50 L130 70 L70 70 L60 50 Z" fill="#7dd3fc" fill-opacity="0.2" stroke="#7dd3fc"/>
+                        <path id="shield-rear-face" d="M30 45 L50 40 L50 60 L30 55 Z" fill="#7dd3fc" fill-opacity="0.15" stroke="#7dd3fc"/>
+                        <path id="shield-left-face" d="M60 25 L90 20 L90 40 L60 45 Z" fill="#7dd3fc" fill-opacity="0.15" stroke="#7dd3fc"/>
+                        <path id="shield-right-face" d="M110 20 L140 25 L140 45 L110 40 Z" fill="#7dd3fc" fill-opacity="0.15" stroke="#7dd3fc"/>
+                        <text x="100" y="54" text-anchor="middle" fill="#7dd3fc" font-size="9">SHIP</text>
+                    </svg>
+                    <div class="ship-name" id="ship-name">—</div>
+                </div>
+                <div class="panels">
+                    <div class="panel">
+                        <h3>Flight</h3>
+                        <div class="stat"><span>Speed</span><strong id="speed">—</strong></div>
+                        <div class="stat"><span>Altitude</span><strong id="altitude">—</strong></div>
+                        <div class="stat"><span>Hull</span><strong id="hull">—</strong></div>
+                    </div>
+                    <div class="panel">
+                        <h3>Shields</h3>
+                        <div class="shields">
+                            <div>F <strong id="shield-front">—</strong></div>
+                            <div>R <strong id="shield-rear">—</strong></div>
+                            <div>L <strong id="shield-left">—</strong></div>
+                            <div>R <strong id="shield-right">—</strong></div>
+                        </div>
+                    </div>
+                    <div class="panel">
+                        <h3>Quantum</h3>
+                        <div class="stat"><span>Fuel QT</span><strong id="fuel-qt">—</strong></div>
+                        <div class="stat"><span>Destination</span><strong id="q-dest">—</strong></div>
+                        <div class="stat"><span>ETA</span><strong id="q-eta">—</strong></div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ON FOOT -->
+        <section id="onfoot" class="tab">
+            <div class="panels">
+                <div class="panel large">
+                    <h3>Suit Status</h3>
+                    <div class="stat"><span>Health</span><strong id="health">—</strong></div>
+                    <div class="stat"><span>Oxygen</span><strong id="oxygen">—</strong></div>
+                    <div class="stat"><span>Heart Rate</span><strong id="hr">—</strong></div>
+                    <div class="stat"><span>Temperature</span><strong id="temp">—</strong></div>
+                </div>
+            </div>
+        </section>
+
+        <!-- MINING -->
+        <section id="mining" class="tab">
+            <div class="panels">
+                <div class="panel">
+                    <h3>RS Scan Lookup</h3>
+                    <form id="rs-form" style="margin-bottom:0.5rem">
+                        <input type="text" id="rs-input" placeholder="RS number (e.g. 10001)" style="width:60%">
+                        <button type="submit">Lookup</button>
+                    </form>
+                    <div id="rs-result" class="note"></div>
+                    <p class="note">Linux: run <code>python mining_scanner.py</code> and press F8 while scan UI is visible for hotkey AUTO-READ equivalent.</p>
+                </div>
+                <div class="panel">
+                    <h3>Break Advice</h3>
+                    <form id="break-form">
+                        <input type="number" id="mass" placeholder="Mass" step="0.1" style="width:30%">
+                        <input type="number" id="resistance" placeholder="Resistance %" step="0.1" style="width:30%">
+                        <input type="number" id="instability" placeholder="Instability" step="0.1" style="width:30%">
+                        <button type="submit">Calculate</button>
+                    </form>
+                    <div id="break-result" class="note"></div>
+                </div>
+                <div class="panel">
+                    <h3>Hold</h3>
+                    <form id="hold-form" style="margin-bottom:0.5rem">
+                        <input type="text" id="hold-ore" placeholder="Ore" style="width:35%">
+                        <input type="number" id="hold-amt" placeholder="Amount" step="0.1" style="width:25%">
+                        <button type="submit">Add</button>
+                    </form>
+                    <div id="hold-list" class="note">—</div>
+                </div>
+                <div class="panel">
+                    <h3>Refinery</h3>
+                    <form id="refinery-form" style="margin-bottom:0.5rem">
+                        <input type="text" id="ref-ore" placeholder="Ore" style="width:30%">
+                        <input type="number" id="ref-amt" placeholder="SCU" step="0.1" style="width:20%">
+                        <input type="number" id="ref-eta" placeholder="ETA sec" style="width:20%">
+                        <button type="submit">Start</button>
+                    </form>
+                    <div id="refinery-list" class="note">—</div>
+                </div>
+                <div class="panel">
+                    <h3>Blueprints</h3>
+                    <form id="bp-form" style="margin-bottom:0.5rem">
+                        <input type="text" id="bp-item" placeholder="Item name" style="width:40%">
+                        <input type="text" id="bp-ores" placeholder="Ores needed (comma)" style="width:40%">
+                        <button type="submit">Add</button>
+                    </form>
+                    <div id="blueprints">Loading…</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- FLEET -->
+        <section id="fleet" class="tab">
+            <div class="panel">
+                <h3>Anonymous Org Fleet</h3>
+                <div id="fleet-totals">Loading…</div>
+                <form id="import-form" style="margin-top:1rem">
+                    <input type="file" id="fleet-file" accept=".json">
+                    <button type="submit">Import fleetview.json</button>
+                </form>
+                <div id="import-result"></div>
+            </div>
+        </section>
+
+        <!-- MAP -->
+        <section id="map" class="tab">
+            <div class="panels">
+                <div class="panel large">
+                    <h3>Live Map (HorizonOS-style)</h3>
+                    <div id="live-members">Loading members…</div>
+                    <svg id="map-svg" viewBox="0 0 200 140" style="width:100%; max-width:280px; margin:0.5rem 0; background:#0a0f1a; border-radius:6px;"></svg>
+                    <div id="live-snares" style="margin-top:1rem">Loading snare fields…</div>
+                    <button onclick="loadLiveMap()">Refresh</button>
+                </div>
+                <div class="panel">
+                    <h3>Snare Line Calculator</h3>
+                    <form id="snare-form">
+                        <input type="text" id="origin-x" placeholder="Origin X/Lon" style="width:30%">
+                        <input type="text" id="origin-y" placeholder="Origin Y/Lat" style="width:30%">
+                        <input type="text" id="dest-x" placeholder="Dest X/Lon" style="width:30%">
+                        <input type="text" id="dest-y" placeholder="Dest Y/Lat" style="width:30%">
+                        <button type="submit">Calculate</button>
+                    </form>
+                    <div id="snare-result" class="note"></div>
+                    <p class="note">Positions outside ~150 km of destination are preferred (comm array range). Use live telemetry location to refine. Save up to 5 favorite lanes.</p>
+                </div>
+                <div class="panel">
+                    <h3>Favorite Lanes</h3>
+                    <div id="lanes">Loading…</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- CONFIG -->
+        <section id="config" class="tab">
+            <div class="panel">
+                <h3>Settings</h3>
+                <form id="config-form">
+                    <label>Member Name <input id="cfg-name" type="text"></label><br>
+                    <label>Member ID <input id="cfg-id" type="text"></label><br>
+                    <label>Central Hub URL <input id="cfg-hub" type="text" placeholder="http://hub:8001"></label><br>
+                    <label>Hub Key (optional) <input id="cfg-key" type="text"></label><br>
+                    <label>Discord Webhook <input id="cfg-webhook" type="text"></label><br>
+                    <label><input type="checkbox" id="cfg-hangar"> Share personal hangar</label><br>
+                    <fieldset style="margin-top:0.5rem; border:1px solid #1e293b; border-radius:6px; padding:0.5rem">
+                        <legend style="color:#7dd3fc; font-size:0.85rem">Voice Alerts (optional)</legend>
+                        <label>Style <select id="v-style">
+                            <option value="urgent">Urgent</option>
+                            <option value="calm">Calm</option>
+                            <option value="formal">Formal</option>
+                            <option value="brief">Brief</option>
+                        </select></label><br>
+                        <label><input type="checkbox" id="v-hull" checked> Hull critical</label><br>
+                        <label><input type="checkbox" id="v-shield" checked> Shields low</label><br>
+                        <label><input type="checkbox" id="v-health"> Health low</label><br>
+                        <label><input type="checkbox" id="v-oxy"> Oxygen low</label><br>
+                        <label><input type="checkbox" id="v-wanted" checked> Wanted item found</label>
+                    </fieldset>
+                    <button type="submit">Save</button>
+                </form>
+                <div id="config-result" class="note"></div>
+            </div>
+        </section>
+
+        <!-- ORG -->
+        <section id="org" class="tab">
+            <div class="panels">
+                <div class="panel">
+                    <h3>Org Status</h3>
+                    <div id="org-status">Loading…</div>
+                    <div id="my-permissions" class="note" style="margin-top:0.5rem"></div>
+                </div>
+                <div class="panel">
+                    <h3>Upcoming Ops</h3>
+                    <div id="ops">Loading…</div>
+                    <form id="ops-form" style="margin-top:0.75rem; display:none">
+                        <input type="text" id="ops-title" placeholder="Op title" style="width:100%; margin-bottom:0.25rem">
+                        <input type="text" id="ops-when" placeholder="When" style="width:48%">
+                        <input type="text" id="ops-loc" placeholder="Location" style="width:48%">
+                        <button type="submit" style="margin-top:0.25rem">Add Op</button>
+                    </form>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+</body>
+</html>

@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Mongrel Hub — Overlay</title>
+    <style>
+        * { box-sizing: border-box; }
+        body { margin: 0; background: transparent; font-family: system-ui, sans-serif; color: #e2e8f0; }
+        #overlay {
+            position: fixed;
+            pointer-events: none;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            max-width: 320px;
+        }
+        #overlay.top-right { top: 12px; right: 12px; }
+        #overlay.top-left { top: 12px; left: 12px; }
+        #overlay.bottom-right { bottom: 12px; right: 12px; }
+        #overlay.bottom-left { bottom: 12px; left: 12px; }
+        .panel {
+            background: rgba(10, 15, 26, var(--opacity, 0.85));
+            border: 1px solid #1e293b;
+            border-radius: 8px;
+            padding: 10px 12px;
+            font-size: 13px;
+            backdrop-filter: blur(4px);
+        }
+        .panel h4 { margin: 0 0 6px; color: #7dd3fc; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; }
+        .stat { display: flex; justify-content: space-between; margin: 2px 0; }
+        .stat strong { color: #4ade80; }
+        .hidden { display: none !important; }
+        #config-bar {
+            position: fixed; top: 8px; left: 50%; transform: translateX(-50%);
+            background: rgba(15,23,42,0.9); padding: 6px 12px; border-radius: 6px;
+            border: 1px solid #334155; z-index: 100; pointer-events: auto;
+            font-size: 12px;
+        }
+        #config-bar label { margin-right: 10px; }
+        #config-bar input, #config-bar select { background: #0f172a; color: #7dd3fc; border: 1px solid #334155; border-radius: 4px; padding: 2px 6px; }
+    </style>
+</head>
+<body>
+    <div id="config-bar">
+        <label><input type="checkbox" id="enabled" checked> Enabled</label>
+        <label>Pos <select id="pos"><option>top-right</option><option>top-left</option><option>bottom-right</option><option>bottom-left</option></select></label>
+        <label>Opacity <input type="range" id="opacity" min="0.3" max="1" step="0.05" value="0.85"></label>
+        <label><input type="checkbox" id="p-telemetry" checked> Telemetry</label>
+        <label><input type="checkbox" id="p-mining" checked> Mining</label>
+        <label><input type="checkbox" id="p-map" checked> Map</label>
+        <label><input type="checkbox" id="p-hold"> Hold</label>
+        <label><input type="checkbox" id="p-alerts"> Alerts</label>
+        <span style="margin-left:12px; color:#94a3b8; font-size:11px" title="True click-through needs OS window flags. Run this page in a borderless always-on-top window (e.g. via browser or tools like OnTopReplica / Linux equivalent). Panels themselves are pointer-events:none so clicks pass through when the config bar is hidden.">Click-through tip</span>
+    </div>
+    <div id="overlay" class="top-right">
+        <div id="panel-telemetry" class="panel">
+            <h4>Telemetry</h4>
+            <div class="stat"><span>Ship</span><strong id="ship">—</strong></div>
+            <div class="stat"><span>Speed</span><strong id="speed">—</strong></div>
+            <div class="stat"><span>Hull</span><strong id="hull">—</strong></div>
+            <div class="stat"><span>Health</span><strong id="health">—</strong></div>
+            <div class="stat"><span>System</span><strong id="system">—</strong></div>
+        </div>
+        <div id="panel-mining" class="panel">
+            <h4>Mining</h4>
+            <div id="mining-info">Open Mining tab or use scanner</div>
+        </div>
+        <div id="panel-map" class="panel">
+            <h4>Live Map</h4>
+            <div id="map-info">—</div>
+        </div>
+        <div id="panel-hold" class="panel hidden">
+            <h4>Hold / Refinery</h4>
+            <div id="hold-info">—</div>
+        </div>
+        <div id="panel-alerts" class="panel hidden">
+            <h4>Voice Alerts</h4>
+            <div id="alerts-info">Configure in main Config tab</div>
+        </div>
+    </div>
+    <script>
+        const overlay = document.getElementById("overlay");
+        const panels = {
+            telemetry: document.getElementById("panel-telemetry"),
+            mining: document.getElementById("panel-mining"),
+            map: document.getElementById("panel-map"),
+            hold: document.getElementById("panel-hold"),
+            alerts: document.getElementById("panel-alerts"),
+        };
+
+        function applyConfig() {
+            const enabled = document.getElementById("enabled").checked;
+            overlay.style.display = enabled ? "flex" : "none";
+            const pos = document.getElementById("pos").value;
+            overlay.className = pos;
+            const op = document.getElementById("opacity").value;
+            document.documentElement.style.setProperty("--opacity", op);
+            ["telemetry","mining","map","hold","alerts"].forEach(p => {
+                const on = document.getElementById("p-" + p).checked;
+                panels[p].classList.toggle("hidden", !on);
+            });
+        }
+
+        document.querySelectorAll("#config-bar input, #config-bar select").forEach(el => {
+            el.addEventListener("change", applyConfig);
+            el.addEventListener("input", applyConfig);
+        });
+        applyConfig();
+
+        // Telemetry SSE
+        const es = new EventSource("/api/telemetry/stream");
+        es.onmessage = e => {
+            try {
+                const d = JSON.parse(e.data);
+                const ship = d.ship || {};
+                const player = d.player || {};
+                const loc = d.location || {};
+                document.getElementById("ship").textContent = ship.name || "—";
+                document.getElementById("speed").textContent = ship.speed != null ? Math.round(ship.speed) + " m/s" : "—";
+                document.getElementById("hull").textContent = ship.hull != null ? ship.hull + "%" : "—";
+                document.getElementById("health").textContent = player.health != null ? player.health + "%" : "—";
+                document.getElementById("system").textContent = (loc.system || "") + " " + (loc.body || "");
+            } catch {}
+        };
+
+        // Live map
+        async function refreshMap() {
+            try {
+                const r = await fetch("/api/live-map/live");
+                const d = await r.json();
+                const m = (d.members || []).length;
+                const s = (d.snares || []).length;
+                document.getElementById("map-info").textContent = `${m} members · ${s} snares`;
+            } catch {}
+        }
+        refreshMap();
+        setInterval(refreshMap, 10000);
+
+        // Persist prefs to hub
+        async function savePrefs() {
+            const prefs = {
+                overlay_enabled: document.getElementById("enabled").checked,
+                overlay_position: document.getElementById("pos").value,
+                overlay_opacity: parseFloat(document.getElementById("opacity").value),
+                overlay_panels: ["telemetry","mining","map","inventory"].filter(p => document.getElementById("p-"+p).checked)
+            };
+            await fetch("/api/config/", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(prefs) });
+        }
+        document.querySelectorAll("#config-bar input, #config-bar select").forEach(el => el.addEventListener("change", savePrefs));
+    </script>
+</body>
+</html>
