@@ -32,7 +32,20 @@ Central hub (separate service): https://github.com/ZidoDasZibro/mongrel-hub-cent
 
 Requires Python 3.10+.
 
-### One-step installer (Linux + Windows)
+### One-step installer (Windows)
+
+1. Right-click the downloaded ZIP file and choose **Extract All**. Extract it to a writable folder, such as a folder in your user profile.
+2. Open the extracted folder and double-click **Install Mongrel Hub.bat**.
+
+The installer finds Python 3.10 or newer, or installs Python automatically if it is missing. It creates the virtual environment, installs all required components, and creates a **Mongrel Hub** shortcut on your Desktop (including a Desktop redirected to OneDrive).
+
+Windows asks for administrator permission only to allow other devices on your local network through the firewall. If you decline, Mongrel Hub still works on this computer.
+
+When installation finishes, Mongrel Hub starts and opens **http://127.0.0.1** in your browser. If port 80 is unavailable, it uses port 8000 (or another available port) and opens the correct address automatically. The final dialog shows the actual address and the address other devices on your network can use. Close the Mongrel Hub window to stop it.
+
+Later, double-click the **Mongrel Hub** Desktop shortcut. To repair an installation, close Mongrel Hub and double-click **Install Mongrel Hub.bat** again. Installation and startup details are saved in **data/windows-install.log**.
+
+### One-step installer (Linux)
 
 ```bash
 python install.py
@@ -202,7 +215,7 @@ Roles are pulled from the Mongrel Horde server (`1246275219866517615`).
 
 ## Multi-device / LAN
 
-The server binds to `0.0.0.0:8000`. From any device on the same network:
+The server binds to all network interfaces on port 80, or port 8000 if port 80 is unavailable. From any device on the same network (omit the port when using port 80):
 
 - Full UI: `http://<host-ip>:8000`
 - Compact MFD: `http://<host-ip>:8000/mfd`

@@ -31,6 +31,10 @@ def in_venv():
 
 def bootstrap():
     """Create venv and install deps if needed. Returns True if we should re-exec."""
+    if IS_WINDOWS:
+        import setup
+        setup.win_prepare_main()
+        return False
     if in_venv() and VENV.exists():
         return False
     print("First launch: creating virtual environment...")
@@ -51,16 +55,8 @@ def ensure_setup():
     print("First launch: running system setup (may prompt for password)...")
     setup = ROOT / "setup.py"
     if IS_WINDOWS:
-        import ctypes
-        ctypes.windll.shell32.ShellExecuteW(
-            None, "runas", sys.executable, f'"{setup}"', None, 1
-        )
-        # Wait a bit for elevated process
-        import time
-        for _ in range(60):
-            if MARKER.exists():
-                break
-            time.sleep(1)
+        import setup
+        setup.ensure_setup()
     else:
         import shutil
         if shutil.which("pkexec"):
@@ -69,13 +65,33 @@ def ensure_setup():
             subprocess.call(["sudo", sys.executable, str(setup)])
 
 if __name__ == "__main__":
+    # Windows: report startup and import errors even when no console is attached.
+    if IS_WINDOWS:
+        try:
+            import setup as _windows_setup
+        except Exception as error:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(
+                None, "Mongrel Hub could not load setup.py. Extract the entire ZIP file and try again.\n\n" + str(error),
+                "Mongrel Hub", 0x10 | 0x10000 | 0x40000)
+            sys.exit(1)
+
+        def _windows_excepthook(kind, value, tb):
+            try:
+                raise value.with_traceback(tb)
+            except BaseException:
+                _windows_setup.win_report_exception()
+
+        sys.excepthook = _windows_excepthook
+
     # Bootstrap venv before any heavy imports
     if bootstrap():
         sys.exit(0)
 
     # System setup (mDNS, port 80, launcher)
     try:
-        ensure_setup()
+        if not IS_WINDOWS:  # Windows bootstrap already completed setup.
+            ensure_setup()
     except Exception as e:
         print(f"Setup check skipped: {e}")
 
@@ -150,6 +166,20 @@ if __name__ == "__main__":
     reload = os.getenv("MONGREL_RELOAD", "0") == "1"
 
     def start(port):
+        if IS_WINDOWS:
+            # Bind before serving: uvicorn itself exits on bind errors instead of raising OSError.
+            try:
+                _windows_setup.win_serve(app, port, reload=reload)
+            except KeyboardInterrupt:
+                pass
+            except SystemExit as e:
+                if e.code not in (None, 0):
+                    _windows_setup.win_fail(f"Mongrel Hub stopped unexpectedly (exit code {e.code}).")
+                raise
+            except Exception:
+                _windows_setup.win_report_exception()
+                sys.exit(1)
+            return
         print(f"Mongrel Hub starting on http://0.0.0.0:{port}")
         lan = f"http://mongrel-hub.local{'' if port == 80 else ':' + str(port)}"
         print(f"LAN URL (mDNS): {lan}")

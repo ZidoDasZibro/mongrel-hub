@@ -6,3 +6,10 @@ grpcio
 pydantic
 httpx
 itsdangerous
+
+# Windows installer also installs the components previously installed by main.py.
+pillow; sys_platform == "win32"
+pytesseract; sys_platform == "win32"
+requests; sys_platform == "win32"
+mss; sys_platform == "win32"
+pynput; sys_platform == "win32"
