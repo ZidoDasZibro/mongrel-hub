@@ -25,6 +25,8 @@
             <a href="/mfd" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">MFD</a>
             <a href="/deck" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Deck</a>
             <a href="/starmap" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Starmap</a>
+            <a href="/hologram/onfoot" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">On-Foot</a>
+            <a href="/hologram/fleet" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Party Fleet</a>
             <a href="/overlay" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Overlay</a>
             <div class="status" id="connection-status">Connecting…</div>
         </div>
@@ -96,6 +98,13 @@
                     </form>
                     <div id="rs-result" class="note"></div>
                     <p class="note">Use the scan buttons below while the game UI is visible.</p>
+                </div>
+                <div class="panel">
+                    <h3>Refinery Comparison</h3>
+                    <p class="note">Based on current mining hold.</p>
+                    <div id="refinery-list">Loading…</div>
+                    <button type="button" id="refresh-refinery">Refresh</button>
+                </div>
                 </div>
                 <div class="panel">
                     <h3>Break Advice</h3>
@@ -223,6 +232,9 @@
                     </fieldset>
                     <button type="button" id="save-voice" style="margin-top:0.5rem">Save Voice</button>
                     <div id="voice-result" class="note"></div>
+                    <hr style="border-color:#1e293b; margin:0.75rem 0">
+                    <label><input type="checkbox" id="streamer-mode"> Streamer mode (redact names)</label>
+                    <div id="streamer-result" class="note"></div>
                 </div>
 
                 <div class="panel">
@@ -277,14 +289,39 @@
                     <div id="my-permissions" class="note" style="margin-top:0.5rem"></div>
                 </div>
                 <div class="panel">
-                    <h3>Upcoming Ops</h3>
+                    <h3>Ranks & Permissions</h3>
+                    <div id="ranks-list">Loading…</div>
+                    <form id="ranks-form" style="margin-top:0.5rem">
+                        <input type="text" id="rank-name" placeholder="Rank name" style="width:60%">
+                        <button type="submit">Add Rank</button>
+                    </form>
+                </div>
+            </div>
+            <div class="panels" style="margin-top:1rem">
+                <div class="panel">
+                    <h3>Ops Calendar</h3>
                     <div id="ops">Loading…</div>
-                    <form id="ops-form" style="margin-top:0.75rem; display:none">
+                    <form id="ops-form" style="margin-top:0.75rem">
                         <input type="text" id="ops-title" placeholder="Op title" style="width:100%; margin-bottom:0.25rem">
-                        <input type="text" id="ops-when" placeholder="When" style="width:48%">
+                        <input type="datetime-local" id="ops-when" style="width:48%">
                         <input type="text" id="ops-loc" placeholder="Location" style="width:48%">
                         <button type="submit" style="margin-top:0.25rem">Add Op</button>
                     </form>
+                    <button type="button" id="import-discord-ops" style="margin-top:0.5rem">Import from Discord</button>
+                </div>
+                <div class="panel">
+                    <h3>Op Codes</h3>
+                    <p class="note">Fallback for joining without Discord.</p>
+                    <form id="code-form">
+                        <input type="text" id="code-op" placeholder="Op ID" style="width:60%">
+                        <button type="submit">Create Code</button>
+                    </form>
+                    <div id="code-result" class="note"></div>
+                    <form id="join-form" style="margin-top:0.5rem">
+                        <input type="text" id="join-code" placeholder="Enter code" style="width:60%">
+                        <button type="submit">Join</button>
+                    </form>
+                    <div id="join-result" class="note"></div>
                 </div>
             </div>
         </section>

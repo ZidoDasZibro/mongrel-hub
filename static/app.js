@@ -600,3 +600,108 @@ async function loadDiscordSetup() {
     }
 }
 loadDiscordSetup();
+
+// Ranks
+async function loadRanks() {
+    try {
+        const r = await fetch("/api/ops/ranks");
+        const d = await r.json();
+        const el = document.getElementById("ranks-list");
+        if (el) {
+            el.innerHTML = (d.ranks || []).map(rk =>
+                `<div class="stat"><span>${rk.name}</span><strong>${(rk.permissions||[]).join(", ")}</strong></div>`
+            ).join("") || "No ranks";
+        }
+    } catch(e) {}
+}
+loadRanks();
+document.getElementById("ranks-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const name = document.getElementById("rank-name").value.trim();
+    if (!name) return;
+    const r = await fetch("/api/ops/ranks");
+    const d = await r.json();
+    const ranks = d.ranks || [];
+    ranks.push({name, permissions: ["view_inventory"]});
+    await fetch("/api/ops/ranks", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(ranks)});
+    loadRanks();
+    document.getElementById("rank-name").value = "";
+});
+
+// Ops
+async function loadOps() {
+    try {
+        const r = await fetch("/api/ops/ops");
+        const d = await r.json();
+        const el = document.getElementById("ops");
+        if (el) {
+            el.innerHTML = (d.ops || []).map(o =>
+                `<div class="stat"><span>${o.title || "Op"}</span><strong>${o.start || ""}</strong></div>`
+            ).join("") || "No upcoming ops";
+        }
+    } catch(e) {}
+}
+loadOps();
+document.getElementById("ops-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const op = {
+        title: document.getElementById("ops-title").value,
+        start: document.getElementById("ops-when").value,
+        location: document.getElementById("ops-loc").value
+    };
+    await fetch("/api/ops/ops", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(op)});
+    loadOps();
+});
+document.getElementById("import-discord-ops")?.addEventListener("click", async () => {
+    // Placeholder: real Discord import would pull scheduled events
+    alert("Discord import requires a connected bot token. Manual add works now.");
+});
+
+// Op codes
+document.getElementById("code-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const op_id = document.getElementById("code-op").value.trim();
+    if (!op_id) return;
+    const r = await fetch("/api/ops/op-code", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({op_id})});
+    const d = await r.json();
+    document.getElementById("code-result").textContent = d.code ? `Code: ${d.code}` : "Failed";
+});
+document.getElementById("join-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const code = document.getElementById("join-code").value.trim();
+    const r = await fetch("/api/ops/join-code", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({code})});
+    const d = await r.json();
+    document.getElementById("join-result").textContent = d.joined ? `Joined op ${d.op_id}` : "Invalid code";
+});
+
+// Refinery
+async function loadRefinery() {
+    try {
+        const r = await fetch("/api/refinery/compare");
+        const d = await r.json();
+        const el = document.getElementById("refinery-list");
+        if (el) {
+            el.innerHTML = (d.stations || []).map(s =>
+                `<div class="stat"><span>${s.station}</span><strong>${s.total}</strong></div>`
+            ).join("") || "No hold data";
+        }
+    } catch(e) {}
+}
+loadRefinery();
+document.getElementById("refresh-refinery")?.addEventListener("click", loadRefinery);
+
+// Streamer mode
+document.getElementById("streamer-mode")?.addEventListener("change", async (e) => {
+    const enabled = e.target.checked;
+    await fetch("/api/extras/streamer", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({enabled})});
+    document.getElementById("streamer-result").textContent = enabled ? "Streamer mode on" : "Streamer mode off";
+});
+
+// Multi-window detach: right-click a tab to open in new window
+document.querySelectorAll("#tabs button").forEach(btn => {
+    btn.addEventListener("contextmenu", (e) => {
+        e.preventDefault();
+        const tab = btn.dataset.tab;
+        if (tab) window.open(`/?tab=${tab}`, "_blank", "width=900,height=700");
+    });
+});
