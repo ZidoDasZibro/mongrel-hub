@@ -244,6 +244,17 @@
                 </div>
             </div>
 
+            <div class="panel" style="margin-top:1rem">
+                <h3>Inventory Scanner</h3>
+                <p class="note" id="scanner-status">Checking…</p>
+                <p class="note">Assets scans stay local. Local inventory scans push to the central hub only if you opt in.</p>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin:0.5rem 0">
+                    <button type="button" id="scan-assets">Capture Assets</button>
+                    <button type="button" id="scan-hover">Start Hover-Watch</button>
+                    <button type="button" id="scan-stop">Stop & Save</button>
+                </div>
+                <div id="scanner-result" class="note"></div>
+            </div>
         </section>
 
         <!-- ORG -->

@@ -420,6 +420,65 @@ document.getElementById("ops-form")?.addEventListener("submit", async (e) => {
     loadOrg();
 });
 
+// Inventory scanner
+async function refreshScannerStatus() {
+    try {
+        const r = await fetch("/api/scanner/status");
+        const d = await r.json();
+        const el = document.getElementById("scanner-status");
+        if (!el) return;
+        if (!d.available) {
+            el.textContent = "Scanner modules not loaded.";
+            el.style.color = "#f87171";
+            return;
+        }
+        el.textContent = d.active
+            ? `Running (${d.mode})`
+            : (d.status || "Idle");
+        el.style.color = d.active ? "#86efac" : "#94a3b8";
+    } catch (e) {
+        const el = document.getElementById("scanner-status");
+        if (el) el.textContent = "Scanner unavailable.";
+    }
+}
+setInterval(refreshScannerStatus, 2500);
+refreshScannerStatus();
+
+document.getElementById("scan-assets")?.addEventListener("click", async () => {
+    const r = await fetch("/api/scanner/start", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ mode: "assets" })
+    });
+    const d = await r.json();
+    document.getElementById("scanner-result").textContent = d.started
+        ? "Assets capture started (local only)."
+        : (d.reason || "Failed");
+    refreshScannerStatus();
+});
+
+document.getElementById("scan-hover")?.addEventListener("click", async () => {
+    const r = await fetch("/api/scanner/start", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ mode: "inventory" })
+    });
+    const d = await r.json();
+    document.getElementById("scanner-result").textContent = d.started
+        ? "Hover-Watch started. Sweep the mouse across items, then Stop & Save."
+        : (d.reason || "Failed");
+    refreshScannerStatus();
+});
+
+document.getElementById("scan-stop")?.addEventListener("click", async () => {
+    const r = await fetch("/api/scanner/stop", { method: "POST" });
+    const d = await r.json();
+    document.getElementById("scanner-result").textContent = d.stopped
+        ? "Stopping and saving…"
+        : (d.reason || "Not running");
+    refreshScannerStatus();
+});
+
 async function loadDiscordSetup() {
     try {
         const r = await fetch("/api/org/discord-setup");
