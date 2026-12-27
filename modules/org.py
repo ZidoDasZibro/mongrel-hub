@@ -9,9 +9,70 @@ from pathlib import Path
 
 router = APIRouter()
 
-DISCORD_CLIENT_ID = os.getenv("DISCORD_CLIENT_ID", "")
-DISCORD_CLIENT_SECRET = os.getenv("DISCORD_CLIENT_SECRET", "")
-DISCORD_REDIRECT = os.getenv("DISCORD_REDIRECT_URI", "http://127.0.0.1:8000/api/org/callback")
+# Discord credentials: persist in both the app data dir and a user-level
+# config that survives reinstalls. Env vars override both.
+DATA_DIR = Path(os.getenv("MONGREL_DATA", "data"))
+DATA_DIR.mkdir(exist_ok=True)
+DISCORD_CONFIG_FILE = DATA_DIR / "discord.json"
+
+# User-level config that survives app reinstalls / clean data dirs
+USER_CONFIG_DIR = Path.home() / ".config" / "mongrel-hub"
+USER_DISCORD_FILE = USER_CONFIG_DIR / "discord.json"
+
+def load_discord_config():
+    cfg = {
+        "client_id": "",
+        "client_secret": "",
+        "redirect_uri": "http://127.0.0.1/api/org/callback",
+        "public_base_url": ""  # optional: if set, used to build redirect when hosted
+    }
+    # 1. Seed from user-level config (survives reinstalls)
+    if USER_DISCORD_FILE.exists():
+        try:
+            cfg.update(json.loads(USER_DISCORD_FILE.read_text()))
+        except Exception:
+            pass
+    # 2. App data dir overrides user-level (current install)
+    if DISCORD_CONFIG_FILE.exists():
+        try:
+            cfg.update(json.loads(DISCORD_CONFIG_FILE.read_text()))
+        except Exception:
+            pass
+    # 3. Env vars take precedence
+    if os.getenv("DISCORD_CLIENT_ID"):
+        cfg["client_id"] = os.getenv("DISCORD_CLIENT_ID")
+    if os.getenv("DISCORD_CLIENT_SECRET"):
+        cfg["client_secret"] = os.getenv("DISCORD_CLIENT_SECRET")
+    if os.getenv("DISCORD_REDIRECT_URI"):
+        cfg["redirect_uri"] = os.getenv("DISCORD_REDIRECT_URI")
+    if os.getenv("DISCORD_PUBLIC_BASE_URL"):
+        cfg["public_base_url"] = os.getenv("DISCORD_PUBLIC_BASE_URL")
+    return cfg
+
+def save_discord_config(client_id: str, client_secret: str, redirect_uri: str = "", public_base_url: str = ""):
+    cfg = load_discord_config()
+    cfg["client_id"] = client_id.strip()
+    cfg["client_secret"] = client_secret.strip()
+    if redirect_uri:
+        cfg["redirect_uri"] = redirect_uri.strip()
+    if public_base_url is not None:
+        cfg["public_base_url"] = public_base_url.strip()
+    # Write to both locations so it survives reinstalls
+    DISCORD_CONFIG_FILE.write_text(json.dumps(cfg, indent=2))
+    try:
+        USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+        USER_DISCORD_FILE.write_text(json.dumps(cfg, indent=2))
+    except Exception:
+        pass
+
+_discord = load_discord_config()
+DISCORD_CLIENT_ID = _discord["client_id"]
+DISCORD_CLIENT_SECRET = _discord["client_secret"]
+DISCORD_REDIRECT = _discord.get("redirect_uri") or "http://127.0.0.1/api/org/callback"
+# If a public base URL is set, derive the redirect from it (hosted mode)
+if _discord.get("public_base_url"):
+    base = _discord["public_base_url"].rstrip("/")
+    DISCORD_REDIRECT = base + "/api/org/callback"
 GUILD_ID = "1246275219866517615"
 
 # Persistent secret so sessions survive restarts
@@ -42,10 +103,9 @@ def get_session(request: Request):
 
 @router.get("/login")
 async def discord_login():
-    if not DISCORD_CLIENT_ID:
-        raise HTTPException(400, "DISCORD_CLIENT_ID not set")
+    if not DISCORD_CLIENT_ID or not DISCORD_CLIENT_SECRET:
+        raise HTTPException(400, "Discord login is not available.")
     state = secrets.token_urlsafe(16)
-    # Store state temporarily (in production use session)
     sessions[state] = {"pending": True}
     url = (
         f"https://discord.com/api/oauth2/authorize?client_id={DISCORD_CLIENT_ID}"
@@ -113,6 +173,18 @@ async def discord_callback(code: str = "", state: str = ""):
         max_age=86400,
     )
     return resp
+
+@router.get("/discord-setup")
+async def get_discord_setup():
+    """Public status only — never returns credentials."""
+    return {
+        "configured": bool(DISCORD_CLIENT_ID and DISCORD_CLIENT_SECRET),
+        "redirect_uri": DISCORD_REDIRECT,
+        "public_base_url": _discord.get("public_base_url", ""),
+        "guild_id": GUILD_ID
+    }
+
+# Credential setup endpoint removed — credentials are internal only.
 
 @router.get("/me")
 async def me(session=Depends(get_session)):

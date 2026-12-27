@@ -86,26 +86,77 @@ async def scan_inventory(
     items: List[Dict] = Body(...),
     user=Depends(get_current_user)
 ):
-    """Record a local inventory scan. Owner identity is shared by default so the org can find who has what."""
+    """Record a local inventory scan. Owner identity is shared by default so the org can find who has what.
+
+    Items may include optional fields (backward-compatible):
+      quality, crafted (dict of stats), scan_mode ("assets" | "hover")
+    Hover-scanned quality/stats are merged into matching item names at the same location
+    from a prior Assets scan when possible.
+    """
     from modules.org import has_permission
     if not has_permission(user, "submit_inventory"):
         raise HTTPException(403, "Permission required to submit inventory")
+
+    # Normalize items
+    normalized = []
+    for it in items:
+        name = str(it.get("name") or it.get("item") or "").strip()
+        if not name:
+            continue
+        normalized.append({
+            "name": name,
+            "quantity": it.get("quantity", 1),
+            "quality": it.get("quality"),
+            "crafted": it.get("crafted"),
+            "scan_mode": it.get("scan_mode") or "assets",
+            "location": it.get("location") or location,
+        })
+
+    # Merge hover quality into existing assets entries at the same location
+    loc_key = location.lower().strip()
+    for entry in INVENTORY:
+        if entry.get("location", "").lower().strip() != loc_key:
+            continue
+        existing = { (it.get("name") or "").lower(): it for it in entry.get("items", []) }
+        for new in normalized:
+            if new.get("scan_mode") != "hover":
+                continue
+            key = new["name"].lower()
+            if key in existing:
+                # Enrich with quality / crafted if missing
+                if new.get("quality") and not existing[key].get("quality"):
+                    existing[key]["quality"] = new["quality"]
+                if new.get("crafted") and not existing[key].get("crafted"):
+                    existing[key]["crafted"] = new["crafted"]
+                # Prefer hover scan_mode marker if we enriched
+                existing[key]["scan_mode"] = "hover+assets"
+        entry["items"] = list(existing.values())
+
+    # Always append the new scan as its own entry (full history)
     entry = {
         "location": location,
-        "items": items,
+        "items": normalized,
         "owner_id": user["id"],
         "owner_name": user["username"],
-        "timestamp": __import__("time").time()
+        "timestamp": __import__("time").time(),
+        "scan_mode": normalized[0].get("scan_mode") if normalized else "assets",
     }
     INVENTORY.append(entry)
     save_inventory(INVENTORY)
-    # Notify (smarter: only on wanted matches if configured)
-    for item in items:
-        name = str(item.get("name") or item.get("item") or "")
+
+    for item in normalized:
+        name = item["name"]
         if name:
             match = is_wanted(name)
             await maybe_notify_webhook(name, user["username"], location, wanted_match=match)
-    return {"recorded": True, "total_entries": len(INVENTORY), "owner": user["username"]}
+
+    return {
+        "recorded": True,
+        "total_entries": len(INVENTORY),
+        "owner": user["username"],
+        "items_in_scan": len(normalized),
+        "merged": any(it.get("scan_mode") == "hover" for it in normalized),
+    }
 
 @router.get("/wanted")
 async def get_wanted(user=Depends(get_current_user)):
