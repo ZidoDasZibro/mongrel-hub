@@ -84,7 +84,7 @@ if __name__ == "__main__":
     from fastapi.staticfiles import StaticFiles
     from fastapi.responses import HTMLResponse
     import uvicorn
-    from modules import telemetry, fleet, map_module, mining, org, inventory, config, live_map, systems, scanner, hologram, ops, refinery, extras
+    from modules import telemetry, fleet, map_module, mining, org, inventory, config, live_map, systems, hologram, ops, refinery, extras
 
     app = FastAPI(title="Mongrel Hub", version="1.15.0")
 
@@ -97,7 +97,6 @@ if __name__ == "__main__":
     app.include_router(config.router, prefix="/api/config", tags=["config"])
     app.include_router(live_map.router, prefix="/api/live-map", tags=["live-map"])
     app.include_router(systems.router, prefix="/api/systems", tags=["systems"])
-    app.include_router(scanner.router, prefix="/api/scanner", tags=["scanner"])
     app.include_router(hologram.router, prefix="/hologram", tags=["hologram"])
     app.include_router(ops.router, prefix="/api/ops", tags=["ops"])
     app.include_router(refinery.router, prefix="/api/refinery", tags=["refinery"])
@@ -130,18 +129,13 @@ if __name__ == "__main__":
         with open("static/overlay.html", encoding="utf-8") as f:
             return f.read()
 
-    @app.get("/probe", response_class=HTMLResponse)
-    async def probe_view():
-        with open("static/probe.html", encoding="utf-8") as f:
-            return f.read()
-
     @app.get("/api/status")
     async def status(request: Request):
         host = request.client.host if request.client else "unknown"
         return {
             "app": "Mongrel Hub",
             "version": "1.15.0",
-            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner"],
+            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "hologram", "ops", "refinery", "extras"],
             "discord_server": "1246275219866517615",
             "platform": "cross-platform (Windows + Linux)",
             "lan_accessible": True,

@@ -244,40 +244,6 @@
                 </div>
             </div>
 
-            <div class="panel" style="margin-top:1rem">
-                <h3>Inventory Scanner</h3>
-                <p class="note" id="scanner-status">Checking…</p>
-                <p class="note">Open the Assets or Inventory screen in the game, then use Probe to capture what the scanner sees. Once we know the layout we can make the real scans work.</p>
-                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin:0.5rem 0">
-                    <button type="button" id="launch-probe-assets">Launch Assets Probe Overlay</button>
-                    <button type="button" id="launch-probe-inventory">Launch Inventory Probe Overlay</button>
-                    <button type="button" id="scan-probe-assets">Probe Assets Region</button>
-                    <button type="button" id="scan-probe-inventory">Probe Inventory Region</button>
-                    <button type="button" id="scan-scroll-start">Start Scroll Probe</button>
-                    <button type="button" id="scan-scroll-stop">Stop Scroll Probe</button>
-                    <button type="button" id="scan-assets">Scan Assets</button>
-                    <button type="button" id="scan-hover-start">Start Hover-Watch</button>
-                    <button type="button" id="scan-stop">Stop & Submit</button>
-                </div>
-                <div id="scanner-result" class="note"></div>
-                <details style="margin-top:0.5rem">
-                    <summary style="color:#7dd3fc; cursor:pointer">Capture region</summary>
-                    <form id="region-form" style="margin-top:0.5rem">
-                        <label>Mode
-                            <select id="region-mode">
-                                <option value="assets">Assets</option>
-                                <option value="inventory">Inventory / Hover</option>
-                            </select>
-                        </label><br>
-                        <label>Left <input id="reg-left" type="number" value="200" style="width:80px"></label>
-                        <label>Top <input id="reg-top" type="number" value="150" style="width:80px"></label>
-                        <label>Width <input id="reg-width" type="number" value="900" style="width:80px"></label>
-                        <label>Height <input id="reg-height" type="number" value="600" style="width:80px"></label><br>
-                        <button type="submit">Save Region</button>
-                    </form>
-                </details>
-                <div id="probe-preview" style="margin-top:0.75rem"></div>
-            </div>
         </section>
 
         <!-- ORG -->
