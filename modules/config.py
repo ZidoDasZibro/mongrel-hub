@@ -20,7 +20,7 @@ def load_prefs() -> Dict:
     return {
         "member_id": os.getenv("MONGREL_MEMBER_ID", "local"),
         "member_name": os.getenv("MONGREL_MEMBER_NAME", "Mongrel"),
-        "central_hub": os.getenv("MONGREL_CENTRAL_HUB", ""),
+        "central_hub": os.getenv("MONGREL_CENTRAL_HUB", "https://mongrel-hub-central.fly.dev"),
         "hub_key": os.getenv("MONGREL_HUB_KEY", ""),
         "scanner_region": {"left": 700, "top": 300, "width": 500, "height": 200},
         "discord_webhook": "",
@@ -68,6 +68,7 @@ async def get_scanner_region():
 
 @router.post("/scanner-region")
 async def set_scanner_region(region: Dict = Body(...)):
+    # Accept either a single region or {"inventory": {...}, "assets": {...}}
     PREFS["scanner_region"] = region
     save_prefs(PREFS)
     return {"saved": True, "region": region}

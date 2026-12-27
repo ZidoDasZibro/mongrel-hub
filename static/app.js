@@ -164,7 +164,7 @@ async function loadLiveMap() {
              <div class="note">${m.system || ""} ${m.body || ""} | x:${m.x ?? "—"} y:${m.y ?? "—"}</div>`
         ).join("");
     } else {
-        membersEl.textContent = d.note || "No live members. Set central hub in Config.";
+        membersEl.textContent = d.note || "No live members.";
     }
 
     if (d.snares && d.snares.length) {
@@ -207,23 +207,62 @@ async function loadConfig() {
     const p = await r.json();
     document.getElementById("cfg-name").value = p.member_name || "";
     document.getElementById("cfg-id").value = p.member_id || "";
-    document.getElementById("cfg-hub").value = p.central_hub || "";
     document.getElementById("cfg-key").value = p.hub_key || "";
     document.getElementById("cfg-webhook").value = p.discord_webhook || "";
+    const hangar = document.getElementById("cfg-hangar");
+    if (hangar) hangar.checked = !!p.personal_hangar_share;
+    if (p.voice_style) {
+        const vs = document.getElementById("v-style");
+        if (vs) vs.value = p.voice_style;
+    }
+    if (p.voice_alerts) {
+        const va = p.voice_alerts;
+        const set = (id, key) => { const el = document.getElementById(id); if (el) el.checked = !!va[key]; };
+        set("v-hull", "hull_critical");
+        set("v-shield", "shields_low");
+        set("v-health", "health_low");
+        set("v-oxy", "oxygen_low");
+        set("v-wanted", "wanted_item");
+    }
 }
 loadConfig();
-document.getElementById("config-form").addEventListener("submit", async (e) => {
+document.getElementById("config-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const updates = {
         member_name: document.getElementById("cfg-name").value,
         member_id: document.getElementById("cfg-id").value,
-        central_hub: document.getElementById("cfg-hub").value,
+        personal_hangar_share: document.getElementById("cfg-hangar")?.checked || false
+    };
+    const r = await fetch("/api/config/", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(updates) });
+    const d = await r.json();
+    document.getElementById("config-result").textContent = d.saved ? "Profile saved." : "Failed";
+});
+
+document.getElementById("conn-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const updates = {
         hub_key: document.getElementById("cfg-key").value,
         discord_webhook: document.getElementById("cfg-webhook").value
     };
     const r = await fetch("/api/config/", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(updates) });
     const d = await r.json();
-    document.getElementById("config-result").textContent = d.saved ? "Saved." : "Failed";
+    document.getElementById("conn-result").textContent = d.saved ? "Connection saved." : "Failed";
+});
+
+document.getElementById("save-voice")?.addEventListener("click", async () => {
+    const updates = {
+        voice_style: document.getElementById("v-style").value,
+        voice_alerts: {
+            hull_critical: document.getElementById("v-hull").checked,
+            shields_low: document.getElementById("v-shield").checked,
+            health_low: document.getElementById("v-health").checked,
+            oxygen_low: document.getElementById("v-oxy").checked,
+            wanted_item: document.getElementById("v-wanted").checked
+        }
+    };
+    const r = await fetch("/api/config/", { method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(updates) });
+    const d = await r.json();
+    document.getElementById("voice-result").textContent = d.saved ? "Voice saved." : "Failed";
 });
 async function loadFleet() {
     const r = await fetch("/api/fleet/org");
@@ -380,3 +419,184 @@ document.getElementById("ops-form")?.addEventListener("submit", async (e) => {
     });
     loadOrg();
 });
+
+// Inventory scanner controls (no terminal)
+async function refreshScannerStatus() {
+    try {
+        const r = await fetch("/api/scanner/status");
+        const d = await r.json();
+        const el = document.getElementById("scanner-status");
+        if (!el) return;
+        if (!d.available) {
+            el.textContent = "Scanner dependencies missing (pillow, pytesseract, mss). Install them in the hub venv.";
+            el.style.color = "#f87171";
+            return;
+        }
+        el.textContent = d.active
+            ? `Running (${d.mode}) — ${d.items_seen} items seen`
+            : `Idle — ${d.status || "ready"}`;
+        el.style.color = d.active ? "#86efac" : "#94a3b8";
+    } catch (e) {
+        const el = document.getElementById("scanner-status");
+        if (el) el.textContent = "Could not reach scanner status.";
+    }
+}
+setInterval(refreshScannerStatus, 2000);
+refreshScannerStatus();
+
+document.getElementById("launch-probe-assets")?.addEventListener("click", async () => {
+    await launchProbeOverlay("assets");
+});
+document.getElementById("launch-probe-inventory")?.addEventListener("click", async () => {
+    await launchProbeOverlay("inventory");
+});
+
+async function launchProbeOverlay(mode) {
+    const result = document.getElementById("scanner-result");
+    if (result) result.textContent = `Launching ${mode} probe overlay…`;
+    try {
+        const r = await fetch("/api/scanner/launch-probe-overlay", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ mode })
+        });
+        const d = await r.json();
+        if (result) {
+            result.textContent = d.launched
+                ? `Overlay launched for ${mode}. Drag and resize over the game UI, then press Enter to save.`
+                : (d.detail || "Failed to launch");
+        }
+    } catch (e) {
+        if (result) result.textContent = "Launch error: " + e.message;
+    }
+}
+
+document.getElementById("scan-scroll-start")?.addEventListener("click", async () => {
+    const result = document.getElementById("scanner-result");
+    if (result) result.textContent = "Starting scroll probe… scroll the list in the game, then click Stop.";
+    try {
+        const r = await fetch("/api/scanner/probe-scroll", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ mode: "assets" })
+        });
+        const d = await r.json();
+        if (result) result.textContent = d.started ? "Scroll probe running. Scroll to the bottom, then Stop." : (d.reason || "Failed");
+    } catch (e) {
+        if (result) result.textContent = "Error: " + e.message;
+    }
+});
+
+document.getElementById("scan-scroll-stop")?.addEventListener("click", async () => {
+    const result = document.getElementById("scanner-result");
+    try {
+        const r = await fetch("/api/scanner/probe-scroll-stop", { method: "POST" });
+        const d = await r.json();
+        if (result) result.textContent = d.stopped ? `Stopped. ${d.unique || 0} unique items.` : (d.reason || "Not running");
+    } catch (e) {
+        if (result) result.textContent = "Error: " + e.message;
+    }
+});
+
+document.getElementById("scan-probe-assets")?.addEventListener("click", async () => {
+    await runProbe("assets");
+});
+document.getElementById("scan-probe-inventory")?.addEventListener("click", async () => {
+    await runProbe("inventory");
+});
+
+async function runProbe(mode) {
+    const result = document.getElementById("scanner-result");
+    const preview = document.getElementById("probe-preview");
+    if (result) result.textContent = `Probing ${mode} region…`;
+    try {
+        const r = await fetch("/api/scanner/probe", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ mode })
+        });
+        const d = await r.json();
+        if (!d.ok) {
+            if (result) result.textContent = d.reason || "Probe failed";
+            return;
+        }
+        if (result) {
+            result.textContent = `Probe done. OCR length: ${(d.ocr_text || "").length}, parsed: ${d.parsed_count}. Image saved.`;
+        }
+        if (preview) {
+            preview.innerHTML = `<pre style="white-space:pre-wrap; font-size:0.75rem; max-height:200px; overflow:auto; background:#0f172a; padding:0.5rem; border-radius:4px">${(d.ocr_text || "(empty)").replace(/</g, "<")}</pre>`;
+        }
+    } catch (e) {
+        if (result) result.textContent = "Probe error: " + e.message;
+    }
+}
+
+document.getElementById("scan-hover-start")?.addEventListener("click", async () => {
+    const r = await fetch("/api/scanner/start", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ mode: "inventory" })
+    });
+    const d = await r.json();
+    document.getElementById("scanner-result").textContent = d.started
+        ? "Hover-Watch started. Sweep the mouse across items in the game. Click Stop & Submit when done."
+        : (d.reason || "Failed to start");
+    refreshScannerStatus();
+});
+
+document.getElementById("scan-assets")?.addEventListener("click", async () => {
+    const r = await fetch("/api/scanner/start", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({ mode: "assets" })
+    });
+    const d = await r.json();
+    document.getElementById("scanner-result").textContent = d.started
+        ? "Assets scan started (one-shot). Check status for results."
+        : (d.reason || "Failed to start");
+    refreshScannerStatus();
+});
+
+document.getElementById("scan-stop")?.addEventListener("click", async () => {
+    const r = await fetch("/api/scanner/stop", { method: "POST" });
+    const d = await r.json();
+    document.getElementById("scanner-result").textContent = d.stopped
+        ? `Stopped. Submitted ${d.submitted || 0} items.`
+        : (d.reason || "Not running");
+    refreshScannerStatus();
+});
+
+document.getElementById("region-form")?.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const payload = {
+        mode: document.getElementById("region-mode").value,
+        left: parseInt(document.getElementById("reg-left").value) || 0,
+        top: parseInt(document.getElementById("reg-top").value) || 0,
+        width: parseInt(document.getElementById("reg-width").value) || 900,
+        height: parseInt(document.getElementById("reg-height").value) || 600
+    };
+    const r = await fetch("/api/scanner/region", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(payload)
+    });
+    const d = await r.json();
+    document.getElementById("scanner-result").textContent = d.saved ? "Region saved." : "Failed to save region.";
+});
+async function loadDiscordSetup() {
+    try {
+        const r = await fetch("/api/org/discord-setup");
+        const d = await r.json();
+        const status = document.getElementById("discord-status");
+        if (status) {
+            status.textContent = d.configured
+                ? "Discord login is ready. Users only need to log in via Discord."
+                : "Discord login is not configured yet (internal).";
+            status.style.color = d.configured ? "#86efac" : "#fbbf24";
+        }
+    } catch (e) {
+        const status = document.getElementById("discord-status");
+        if (status) status.textContent = "Could not check Discord setup status.";
+    }
+}
+loadDiscordSetup();

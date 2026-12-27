@@ -95,7 +95,7 @@
                         <button type="submit">Lookup</button>
                     </form>
                     <div id="rs-result" class="note"></div>
-                    <p class="note">Linux: run <code>python mining_scanner.py</code> and press F8 while scan UI is visible for hotkey AUTO-READ equivalent.</p>
+                    <p class="note">Use the scan buttons below while the game UI is visible.</p>
                 </div>
                 <div class="panel">
                     <h3>Break Advice</h3>
@@ -182,17 +182,33 @@
 
         <!-- CONFIG -->
         <section id="config" class="tab">
-            <div class="panel">
-                <h3>Settings</h3>
-                <form id="config-form">
-                    <label>Member Name <input id="cfg-name" type="text"></label><br>
-                    <label>Member ID <input id="cfg-id" type="text"></label><br>
-                    <label>Central Hub URL <input id="cfg-hub" type="text" placeholder="http://hub:8001"></label><br>
-                    <label>Hub Key (optional) <input id="cfg-key" type="text"></label><br>
-                    <label>Discord Webhook <input id="cfg-webhook" type="text"></label><br>
-                    <label><input type="checkbox" id="cfg-hangar"> Share personal hangar</label><br>
-                    <fieldset style="margin-top:0.5rem; border:1px solid #1e293b; border-radius:6px; padding:0.5rem">
-                        <legend style="color:#7dd3fc; font-size:0.85rem">Voice Alerts (optional)</legend>
+            <div class="panels">
+                <div class="panel">
+                    <h3>Profile</h3>
+                    <form id="config-form">
+                        <label>Member Name <input id="cfg-name" type="text"></label><br>
+                        <label>Member ID <input id="cfg-id" type="text"></label><br>
+                        <label><input type="checkbox" id="cfg-hangar"> Share personal hangar with the org</label><br>
+                        <button type="submit">Save Profile</button>
+                    </form>
+                    <div id="config-result" class="note"></div>
+                </div>
+
+                <div class="panel">
+                    <h3>Connection</h3>
+                    <form id="conn-form">
+                        <label>Hub Key (optional) <input id="cfg-key" type="text"></label><br>
+                        <label>Discord Webhook <input id="cfg-webhook" type="text"></label><br>
+                        <button type="submit">Save Connection</button>
+                    </form>
+                    <div id="conn-result" class="note"></div>
+                </div>
+            </div>
+
+            <div class="panels" style="margin-top:1rem">
+                <div class="panel">
+                    <h3>Voice Alerts</h3>
+                    <fieldset style="border:1px solid #1e293b; border-radius:6px; padding:0.5rem">
                         <label>Style <select id="v-style">
                             <option value="urgent">Urgent</option>
                             <option value="calm">Calm</option>
@@ -205,9 +221,50 @@
                         <label><input type="checkbox" id="v-oxy"> Oxygen low</label><br>
                         <label><input type="checkbox" id="v-wanted" checked> Wanted item found</label>
                     </fieldset>
-                    <button type="submit">Save</button>
-                </form>
-                <div id="config-result" class="note"></div>
+                    <button type="button" id="save-voice" style="margin-top:0.5rem">Save Voice</button>
+                    <div id="voice-result" class="note"></div>
+                </div>
+
+                <div class="panel">
+                    <h3>Discord</h3>
+                    <p class="note" id="discord-status">Checking…</p>
+                    <p class="note">Users only need to log in via Discord. Credentials are managed inside the app.</p>
+                </div>
+            </div>
+
+            <div class="panel" style="margin-top:1rem">
+                <h3>Inventory Scanner</h3>
+                <p class="note" id="scanner-status">Checking…</p>
+                <p class="note">Open the Assets or Inventory screen in the game, then use Probe to capture what the scanner sees. Once we know the layout we can make the real scans work.</p>
+                <div style="display:flex; gap:0.5rem; flex-wrap:wrap; margin:0.5rem 0">
+                    <button type="button" id="launch-probe-assets">Launch Assets Probe Overlay</button>
+                    <button type="button" id="launch-probe-inventory">Launch Inventory Probe Overlay</button>
+                    <button type="button" id="scan-probe-assets">Probe Assets Region</button>
+                    <button type="button" id="scan-probe-inventory">Probe Inventory Region</button>
+                    <button type="button" id="scan-scroll-start">Start Scroll Probe</button>
+                    <button type="button" id="scan-scroll-stop">Stop Scroll Probe</button>
+                    <button type="button" id="scan-assets">Scan Assets</button>
+                    <button type="button" id="scan-hover-start">Start Hover-Watch</button>
+                    <button type="button" id="scan-stop">Stop & Submit</button>
+                </div>
+                <div id="scanner-result" class="note"></div>
+                <details style="margin-top:0.5rem">
+                    <summary style="color:#7dd3fc; cursor:pointer">Capture region</summary>
+                    <form id="region-form" style="margin-top:0.5rem">
+                        <label>Mode
+                            <select id="region-mode">
+                                <option value="assets">Assets</option>
+                                <option value="inventory">Inventory / Hover</option>
+                            </select>
+                        </label><br>
+                        <label>Left <input id="reg-left" type="number" value="200" style="width:80px"></label>
+                        <label>Top <input id="reg-top" type="number" value="150" style="width:80px"></label>
+                        <label>Width <input id="reg-width" type="number" value="900" style="width:80px"></label>
+                        <label>Height <input id="reg-height" type="number" value="600" style="width:80px"></label><br>
+                        <button type="submit">Save Region</button>
+                    </form>
+                </details>
+                <div id="probe-preview" style="margin-top:0.75rem"></div>
             </div>
         </section>
 
