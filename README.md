@@ -3,7 +3,7 @@
 **Modular all-in-one community hub for Mongrel Horde** (Star Citizen org).  
 **Version 1.15.0**
 
-Cross-platform (Windows + Linux) FastAPI backend + browser UI.  
+Cross-platform (Windows + Linux) FastAPI backend, browser UI, and Flutter desktop app.  
 Inspired by CrowsNest telemetry, VerseKit, and Spooner Systems.  
 New modules can be added without breaking existing ones.
 
@@ -48,7 +48,22 @@ When installation finishes, Mongrel Hub starts and opens **http://127.0.0.1** in
 
 Later, double-click the **Mongrel Hub** Desktop shortcut. To repair an installation, close Mongrel Hub and double-click **Install Mongrel Hub.bat** again. Installation and startup details are saved in **data/windows-install.log**.
 
-### One-step installer (Linux)
+### Portable release archive (Linux — includes Flutter desktop app)
+
+Download `mongrel-hub-v0.2.0-linux.tar.gz` from [Releases](https://github.com/ZidoDasZibro/mongrel-hub/releases/latest), extract it, and run:
+
+```bash
+./mongrel-hub.sh       # starts the backend/web hub (creates venv on first run)
+./mongrel-hub-app.sh   # launches the bundled Linux x64 Flutter desktop app
+```
+
+`mongrel-hub-app.sh` uses software rendering by default (`--gpu` opts into hardware OpenGL).
+
+### Windows Flutter desktop app
+
+Download `mongrel-hub-flutter-windows-x64.zip` from [Releases](https://github.com/ZidoDasZibro/mongrel-hub/releases/latest) (built automatically by GitHub Actions), extract it, start the backend first with **Install Mongrel Hub.bat**, and launch the desktop app. To build from source instead, see `flutter-app/README.md`.
+
+### One-step installer (Linux, from git checkout)
 
 ```bash
 python install.py
@@ -224,6 +239,7 @@ The server binds to all network interfaces on port 80, or port 8000 if port 80 i
 - Compact MFD: `http://<host-ip>:8000/mfd`
 - Deck grid: `http://<host-ip>:8000/deck`
 - 3D starmap: `http://<host-ip>:8000/starmap`
+- Blueprint Farmer: `http://<host-ip>:8000/blueprints/farmer`
 - Overlay: `http://<host-ip>:8000/overlay`
 
 Telemetry polling for custom devices: `/api/telemetry/latest`
