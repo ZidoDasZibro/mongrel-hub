@@ -115,9 +115,13 @@ if __name__ == "__main__":
     app.include_router(systems.router, prefix="/api/systems", tags=["systems"])
     app.include_router(scanner_router.router, prefix="/api/scanner", tags=["scanner"])
     app.include_router(hologram.router, prefix="/hologram", tags=["hologram"])
+    from modules import ship_models
+    app.include_router(ship_models.router, prefix="/api/hologram", tags=["hologram"])
     app.include_router(ops.router, prefix="/api/ops", tags=["ops"])
     app.include_router(refinery.router, prefix="/api/refinery", tags=["refinery"])
     app.include_router(extras.router, prefix="/api/extras", tags=["extras"])
+    from modules import blueprint_farmer
+    app.include_router(blueprint_farmer.router, tags=["blueprint-farmer"])
 
     app.mount("/static", StaticFiles(directory="static"), name="static")
 

@@ -1,0 +1,4 @@
+{
+  "_comment": "Optional bundled meshes. Map normalized ship names (e.g. misc_razor_ex) or categories (e.g. fighter) to assets/ships/*.obj or *.json. Coordinates: +X right, +Y up, +Z nose.",
+  "models": {}
+}

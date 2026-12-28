@@ -13,10 +13,13 @@ const statusEl = document.getElementById("connection-status");
 const evtSource = new EventSource("/api/telemetry/stream");
 
 evtSource.onopen = () => { statusEl.textContent = "Connecting…"; statusEl.style.color = "#94a3b8"; };
-evtSource.onerror = () => { statusEl.textContent = "Offline"; statusEl.style.color = "#ef4444"; };
+evtSource.onerror = () => { statusEl.textContent = "Offline"; statusEl.style.color = "#ef4444"; window.dispatchEvent(new CustomEvent("mongrel:connection", {detail:false})); };
 
 evtSource.onmessage = (event) => {
-    const d = JSON.parse(event.data);
+    let d;
+    try { d = JSON.parse(event.data); } catch (_) { return; }
+    if (!d || typeof d !== "object") return;
+    window.dispatchEvent(new CustomEvent("mongrel:telemetry", {detail:d}));
     if (d.status === "error" || d.source === "error") {
         statusEl.textContent = d.message || "Error";
         statusEl.style.color = "#ef4444";
@@ -33,20 +36,32 @@ evtSource.onmessage = (event) => {
 
     const set = (id, val) => {
         const el = document.getElementById(id);
-        if (el) el.textContent = val != null ? val : "—";
+        const value = String(val != null ? val : "—");
+        if (el && el.textContent !== value) el.textContent = value;
+    };
+    const unit = (v, suffix, digits = 0) => {
+        if (v == null || v === "") return null;
+        const n = Number(v);
+        return Number.isFinite(n) ? Number(n.toFixed(digits)) + suffix : null;
+    };
+    const damage = ship.damage || {};
+    const faceValue = (direction) => {
+        const f = Array.isArray(damage.shield_faces)
+            ? damage.shield_faces.find(item => item && item.direction === direction.toUpperCase())
+            : null;
+        return f ? f.value : ship["shield_" + direction];
     };
 
-    set("ship-name", ship.name);
-    set("speed", ship.speed != null ? Math.round(ship.speed) + " m/s" : null);
-    set("altitude", ship.altitude != null ? Math.round(ship.altitude) + " m" : null);
-    set("hull", ship.hull != null ? ship.hull + "%" : null);
-    set("shield-front", ship.shield_front != null ? ship.shield_front + "%" : null);
-    set("shield-rear", ship.shield_rear != null ? ship.shield_rear + "%" : null);
-    set("shield-left", ship.shield_left != null ? ship.shield_left + "%" : null);
-    set("shield-right", ship.shield_right != null ? ship.shield_right + "%" : null);
-    set("fuel-qt", ship.fuel_qt != null ? ship.fuel_qt + "%" : null);
+    set("ship-name", ship.display_name || ship.name);
+    set("speed", unit(ship.speed, " m/s"));
+    set("altitude", unit(ship.altitude, " m"));
+    set("hull", unit(damage.hull ?? ship.hull, "%", 1));
+    for (const direction of ["front", "rear", "left", "right"]) {
+        set("shield-" + direction, unit(faceValue(direction), "%", 1));
+    }
+    set("fuel-qt", unit(ship.fuel_qt, "%", 1));
     set("q-dest", q.destination);
-    set("q-eta", q.eta != null ? q.eta + "s" : null);
+    set("q-eta", unit(q.eta, "s"));
 
     // Update shield face colors on hologram
     const colorFor = (pct) => {
@@ -102,10 +117,10 @@ evtSource.onmessage = (event) => {
         }
     }
 
-    set("health", player.health != null ? player.health + "%" : null);
-    set("oxygen", player.oxygen != null ? player.oxygen + "%" : null);
-    set("hr", player.heart_rate != null ? player.heart_rate + " bpm" : null);
-    set("temp", player.temperature != null ? player.temperature + "°C" : null);
+    set("health", unit(player.health, "%", 1));
+    set("oxygen", unit(player.oxygen, "%", 1));
+    set("hr", unit(player.heart_rate, " bpm"));
+    set("temp", unit(player.temperature, "°C", 1));
 };
 
 // Load voice prefs
@@ -292,7 +307,9 @@ document.getElementById("import-form").addEventListener("submit", async (e) => {
 
 // Mining
 fetch("/api/mining/targets").then(r => r.json()).then(d => {
-    document.getElementById("mining-targets").innerHTML = d.targets
+    const miningTargets = document.getElementById("mining-targets");
+    if (!miningTargets) return;
+    miningTargets.innerHTML = d.targets
         .map(t => `<div class="stat"><span>${t.ore}</span><strong>${t.value}</strong></div><div class="note">${t.note}</div>`)
         .join("");
 });

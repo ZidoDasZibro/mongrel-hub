@@ -5,3 +5,16 @@ venv/
 *.log
 data/
 .secret
+
+# Flutter desktop app build output
+flutter-app/build/
+flutter-app/.dart_tool/
+flutter-app/.flutter-plugins
+flutter-app/.flutter-plugins-dependencies
+flutter-app/.idea/
+flutter-app/**/ephemeral/
+flutter-app/android/local.properties
+flutter-app/**/*.iml
+
+# Local ship hologram cache, filled on demand or by scripts/precache_ship_models.py
+data/ship-models/

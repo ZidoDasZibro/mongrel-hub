@@ -13,3 +13,8 @@ pytesseract; sys_platform == "win32"
 requests; sys_platform == "win32"
 mss; sys_platform == "win32"
 pynput; sys_platform == "win32"
+
+# On-demand ship hologram conversion
+numpy
+DracoPy
+fast-simplification

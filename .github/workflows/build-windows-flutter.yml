@@ -1,0 +1,46 @@
+name: Build Windows Flutter
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: flutter-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Add the Windows runner sources
+        run: flutter create --platforms=windows .
+      - name: Install packages
+        run: flutter pub get
+      - name: Build Windows release
+        run: flutter build windows --release
+      - name: Package the Windows desktop app
+        shell: pwsh
+        run: |
+          $src = "build/windows/x64/runner/Release"
+          if (-not (Test-Path $src)) { throw "Windows release folder was not produced." }
+          Compress-Archive -Path "$src/*" -DestinationPath "../mongrel-hub-flutter-windows-x64.zip" -Force
+      - name: Attach the Windows desktop app to the release
+        if: github.event_name == 'release'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" ../mongrel-hub-flutter-windows-x64.zip --clobber
+      - name: Upload workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mongrel-hub-flutter-windows-x64
+          path: mongrel-hub-flutter-windows-x64.zip

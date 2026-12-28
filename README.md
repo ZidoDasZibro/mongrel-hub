@@ -25,6 +25,9 @@ Central hub (separate service): https://github.com/ZidoDasZibro/mongrel-hub-cent
 - Multi-device views: `/mfd`, `/deck`, `/overlay`
 - Standalone display overlay (`overlay.py`)
 - Stream Deck / OpenDeck profile skeletons in `profiles/`
+- Blueprint Farmer: mission sources, unlock and reputation checks, and the smartest path to a blueprint
+- 3D ship holograms for the full 254-ship catalog, with damage shown on the hub
+- Flutter desktop app in `flutter-app/`
 
 ---
 
@@ -255,3 +258,36 @@ Import in the respective app.
 1. Create `modules/yourmodule.py` with a FastAPI `APIRouter`
 2. Import and `app.include_router(...)` in `main.py`
 3. Add a tab in `static/index.html` + JS in `static/app.js`
+
+
+---
+
+## What's new in release v0.2.0
+
+This GitHub release packages the current client (application version 1.15.0) together with the Flutter desktop app.
+
+- **Blueprint Farmer** (`/blueprints/farmer`): choose a blueprint, see which missions award it, whether those missions are unlocked or still need reputation, and the smartest path there, including estimated runs and alternative routes. Ownership and faction reputation can be edited in the page. Mission history and the live session tracker follow `Game.log`. Blueprint data comes from the public SCMDB mirror and is cached locally on first use.
+- **254-ship 3D holograms**: the flight hologram matches the ship you are in, including variants such as the A1 Spirit, and shows damage on the hub. The catalog, aliases, and simplified meshes are downloaded into `data/ship-models/` when needed. That cache is not stored in git. To fill it ahead of time:
+
+```bash
+python scripts/precache_ship_models.py
+```
+
+- **Flutter desktop app**: a desktop client for the same hub. Source is in `flutter-app/`. The Linux release archive also includes a prebuilt Linux x64 bundle.
+
+## Flutter desktop app
+
+Start the Mongrel Hub backend first.
+
+### Linux release archive
+
+```bash
+./mongrel-hub.sh
+./mongrel-hub-app.sh
+```
+
+`mongrel-hub-app.sh` uses software rendering by default. Pass `--gpu` to use hardware OpenGL.
+
+### From source
+
+See `flutter-app/README.md`. On Windows, the **Build Windows Flutter** GitHub Actions workflow can produce `mongrel-hub-flutter-windows-x64.zip`. The Windows release ZIP includes the Flutter source and those build instructions; it does not include a prebuilt Windows executable.

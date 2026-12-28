@@ -5,6 +5,7 @@
     <title>Mongrel Hub</title>
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <link rel="stylesheet" href="/static/style.css">
+    <link rel="stylesheet" href="/static/ship-hologram.css?v=20261228-1">
 </head>
 <body>
     <header>
@@ -28,6 +29,7 @@
             <a href="/hologram/onfoot" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">On-Foot</a>
             <a href="/hologram/fleet" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Party Fleet</a>
             <a href="/overlay" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Overlay</a>
+            <a href="/blueprints/farmer" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Blueprint Farmer</a>
             <div class="status" id="connection-status">Connecting…</div>
         </div>
     </header>
@@ -58,10 +60,10 @@
                     <div class="panel">
                         <h3>Shields</h3>
                         <div class="shields">
-                            <div>F <strong id="shield-front">—</strong></div>
-                            <div>R <strong id="shield-rear">—</strong></div>
-                            <div>L <strong id="shield-left">—</strong></div>
-                            <div>R <strong id="shield-right">—</strong></div>
+                            <div>Front <strong id="shield-front">—</strong></div>
+                            <div>Rear <strong id="shield-rear">—</strong></div>
+                            <div>Left <strong id="shield-left">—</strong></div>
+                            <div>Right <strong id="shield-right">—</strong></div>
                         </div>
                     </div>
                     <div class="panel">
@@ -304,6 +306,7 @@
         </section>
     </main>
 
-    <script src="/static/app.js"></script>
+    <script src="/static/app.js?v=20261228-1"></script>
+    <script src="/static/ship-hologram.js?v=20261228-full-catalog"></script>
 </body>
 </html>
