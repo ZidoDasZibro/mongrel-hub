@@ -1,0 +1,198 @@
+name: PR check
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-check-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  smoke:
+    name: PR smoke check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Python dependencies
+        run: |
+          python -m venv venv
+          venv/bin/python -m pip install --upgrade pip
+          venv/bin/python -m pip install -r requirements.txt
+
+      - name: Check Python, JavaScript and HTML syntax
+        run: |
+          venv/bin/python - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import py_compile
+          import subprocess
+          import sys
+          import tempfile
+
+          files = subprocess.check_output(["git", "ls-files", "-z"]).decode().split(chr(0))
+          errors = []
+
+          def check_js(name, code, module=False):
+              with tempfile.NamedTemporaryFile("w", suffix=".mjs" if module else ".cjs", encoding="utf-8", delete=False) as f:
+                  f.write(code)
+                  tmp = f.name
+              try:
+                  result = subprocess.run(["node", "--check", tmp], text=True, capture_output=True)
+                  if result.returncode:
+                      errors.append(f"{name}:" + chr(10) + result.stderr)
+              finally:
+                  Path(tmp).unlink(missing_ok=True)
+
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.active = False
+                  self.module = False
+                  self.parts = []
+                  self.scripts = []
+
+              def handle_starttag(self, tag, attrs):
+                  if tag == "script":
+                      a = dict(attrs)
+                      kind = (a.get("type") or "").strip().lower()
+                      self.module = kind == "module"
+                      self.active = "src" not in a and kind in ("", "module", "text/javascript", "application/javascript")
+                      self.parts = []
+
+              def handle_data(self, data):
+                  if self.active:
+                      self.parts.append(data)
+
+              def handle_endtag(self, tag):
+                  if tag == "script" and self.active:
+                      self.scripts.append(("".join(self.parts), self.module))
+                      self.active = False
+
+          for name in filter(None, files):
+              p = Path(name)
+              if p.suffix not in (".py", ".js", ".html"):
+                  continue
+              try:
+                  text = p.read_text(encoding="utf-8-sig")
+                  if not text.strip() and p.name != "__init__.py":
+                      raise ValueError("empty file")
+                  if text.lstrip().startswith("$(cat "):
+                      raise ValueError("file transfer placeholder instead of content")
+                  if p.suffix == ".py":
+                      py_compile.compile(str(p), doraise=True)
+                  elif p.suffix == ".js":
+                      check_js(name, text)
+                  else:
+                      if name.startswith("static/") or name.startswith("templates/"):
+                          lower = text.lower()
+                          if "<html" not in lower or "</html>" not in lower:
+                              raise ValueError("HTML document is incomplete or is a placeholder")
+                      parser = Scripts()
+                      parser.feed(text)
+                      if parser.active:
+                          raise ValueError("unterminated script element")
+                      for i, (code, module) in enumerate(parser.scripts, 1):
+                          check_js(f"{name} (inline script {i})", code, module)
+              except Exception as e:
+                  errors.append(f"{name}: {e}")
+
+          if errors:
+              print((chr(10) * 2).join(errors))
+              sys.exit(1)
+          print("Syntax checks passed.")
+          PY
+
+      - name: Start hub and smoke-test routes
+        run: |
+          set -euo pipefail
+          tmp="$(mktemp -d)"
+          mkdir -p "$tmp/home" "$tmp/data"
+          env -u DISPLAY -u WAYLAND_DISPLAY HOME="$tmp/home" MONGREL_DATA="$tmp/data" MONGREL_SKIP_SETUP=1 MONGREL_PORT=8010 MONGREL_CENTRAL_HUB=http://127.0.0.1:9 SC_TELEMETRY_ADDRESS=127.0.0.1:9 PYTHONUNBUFFERED=1 venv/bin/python main.py --port 8010 --skip-setup > "$tmp/hub.log" 2>&1 &
+          pid=$!
+
+          cleanup() {
+            status=$?
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            echo "----- Mongrel Hub log -----"
+            cat "$tmp/hub.log"
+            rm -rf "$tmp"
+            exit "$status"
+          }
+          trap cleanup EXIT
+
+          ready=0
+          for i in $(seq 1 60); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              echo "Mongrel Hub exited during startup."
+              exit 1
+            fi
+            if curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:8010/api/health 2>/dev/null; then
+              ready=1
+              break
+            fi
+            sleep 0.5
+          done
+          if [ "$ready" != 1 ]; then
+            echo "Mongrel Hub did not start on port 8010."
+            exit 1
+          fi
+
+          routes=(
+            /
+            /api/health
+            /api/status
+            /api/layout/
+            /api/panel-layout/
+            /api/versemfd/status
+            /api/versemfd-convert/status
+            /api/versemfd-convert/imported
+            /mfd
+            /deck
+            /starmap
+            /overlay
+            /hologram/onfoot
+            /hologram/fleet
+            /blueprints/farmer
+            /api/live-map/status
+            /api/jumpguide/signals
+            /static/app.js
+            /static/ship-hologram.js
+            /static/style.css
+          )
+
+          failed=0
+          for route in "${routes[@]}"; do
+            code="$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "http://127.0.0.1:8010$route")" || code=000
+            echo "$code $route"
+            case "$code" in
+              2[0-9][0-9]) ;;
+              *) failed=1 ;;
+            esac
+          done
+
+          if ! kill -0 "$pid" 2>/dev/null; then
+            echo "Mongrel Hub exited during the smoke test."
+            failed=1
+          fi
+          exit "$failed"
