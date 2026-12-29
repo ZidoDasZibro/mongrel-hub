@@ -1,5 +1,4 @@
 from fastapi import APIRouter
-from typing import Optional
 import httpx
 import os
 
@@ -8,34 +7,6 @@ router = APIRouter()
 def get_hub_url():
     from modules.config import PREFS
     return PREFS.get("central_hub") or os.getenv("MONGREL_CENTRAL_HUB", "")
-
-
-def get_group_hub_url():
-    """Group traffic goes to the central hub first, defaulting to the hosted hub."""
-    from modules.groups import central_settings
-    return central_settings()[0]
-
-
-async def _push_group_telemetry(hub, group):
-    """Share our latest live snapshot with the central hub, tagged with the group."""
-    try:
-        from modules.telemetry import latest_snapshot
-        from modules.config import PREFS
-        from modules.groups import central_settings
-        if not latest_snapshot or latest_snapshot.get("status") not in ("live", "real"):
-            return False
-        key = central_settings()[1]
-        headers = {"X-Hub-Key": key} if key else {}
-        async with httpx.AsyncClient(timeout=5) as client:
-            r = await client.post(f"{hub}/api/telemetry", headers=headers, json={
-                "member_id": PREFS.get("member_id") or "local",
-                "member_name": PREFS.get("member_name") or "Local",
-                "data": latest_snapshot,
-                "group": group.strip().upper(),
-            })
-        return r.status_code == 200
-    except Exception:
-        return False
 
 def _local_member():
     """Fallback: current local telemetry snapshot when hub is unavailable."""
@@ -62,31 +33,14 @@ def _local_member():
     except Exception:
         return None
 
-def _filter_group(members, group):
-    """Keep only members of the given OP group. Unknown group -> empty list."""
-    from modules.groups import get_group_members
-    names = get_group_members(group)
-    if names is None:
-        return [], False
-    wanted = {n.casefold() for n in names}
-    kept = [m for m in members
-            if str(m.get("name") or "").casefold() in wanted or str(m.get("id") or "").casefold() in wanted]
-    return kept, True
-
-
 @router.get("/live")
-async def live_map(group: Optional[str] = None):
+async def live_map():
     """HorizonOS-style live view: member positions + snare/interdiction fields.
     Falls back to local telemetry + local lanes when the central hub is unreachable.
     """
     from modules.map_module import LANES, calculate_snare_position
 
-    grouped = bool(group is not None and group.strip())
-    hub = get_group_hub_url() if grouped else get_hub_url()
-    group_info_central = {}
-    pushed = None
-    if grouped and hub:
-        pushed = await _push_group_telemetry(hub, group)
+    hub = get_hub_url()
     members = []
     note = None
     error = None
@@ -102,9 +56,8 @@ async def live_map(group: Optional[str] = None):
                     headers["X-Hub-Key"] = key
             except Exception:
                 pass
-            params = {"group": group.strip()} if grouped else None
-            async with httpx.AsyncClient(timeout=5 if grouped else 4) as client:
-                r = await client.get(f"{hub.rstrip('/')}/api/telemetry", headers=headers, params=params)
+            async with httpx.AsyncClient(timeout=4) as client:
+                r = await client.get(f"{hub.rstrip('/')}/api/telemetry", headers=headers)
                 if r.status_code == 200:
                     data = r.json()
                     for m in data.get("members", []):
@@ -124,11 +77,7 @@ async def live_map(group: Optional[str] = None):
                             "source": "hub"
                         })
                     source = "hub"
-                    if grouped:
-                        group_info_central = {"group": group.strip().upper(),
-                                              "group_known": data.get("group_known", True)}
-                    if not members and not grouped:
-                        # Hub returned empty — still show local if available
+                    if not members:
                         source = "fallback"
                         note = "Hub empty — showing local position"
                 else:
@@ -142,7 +91,6 @@ async def live_map(group: Optional[str] = None):
         note = "No central hub configured — local mode"
         source = "local"
 
-    # Local fallback: always include own position if we have live telemetry
     if source != "hub":
         local = _local_member()
         if local:
@@ -150,7 +98,6 @@ async def live_map(group: Optional[str] = None):
             if not note:
                 note = "Showing local position only"
 
-    # Snare / interdiction fields from saved local lanes (always available)
     snares = []
     for lane in LANES:
         calc = lane.get("calculation") or calculate_snare_position(
@@ -166,22 +113,30 @@ async def live_map(group: Optional[str] = None):
                 "source": "local"
             })
 
-    group_info = {}
-    if grouped:
-        if source == "hub":
-            # Central hub already filtered by group membership / group tag.
-            group_info = {**group_info_central, "group_source": "central", "pushed": pushed}
-        else:
-            members, known = _filter_group(members, group)
-            group_info = {"group": group.strip().upper(), "group_known": known,
-                          "group_source": "local", "pushed": pushed}
+    jump_path = None
+    local = next((m for m in members if m.get("source") == "local"), None)
+    if local and (local.get("x") is not None) and snares:
+        target = snares[0]["position"]
+        jump_path = {
+            "from": {"x": local.get("x"), "y": local.get("y"), "z": local.get("z")},
+            "to": target,
+            "note": "Current position to first saved snare lane",
+            "source": "local"
+        }
+    elif local and local.get("x") is not None:
+        jump_path = {
+            "from": {"x": local.get("x"), "y": local.get("y"), "z": local.get("z")},
+            "to": {"x": (local.get("x") or 0) + 100000, "y": local.get("y"), "z": local.get("z")},
+            "note": "Forward vector (no snare lane saved)",
+            "source": "local"
+        }
 
     return {
         "members": members,
         "total_members": len(members),
-        **group_info,
         "snares": snares,
         "total_snares": len(snares),
+        "jump_path": jump_path,
         "source": source,
         "note": note,
         "error": error
@@ -195,6 +150,7 @@ async def map_status():
             "horizonos-style-member-positions",
             "shared-telemetry",
             "snare-interdiction-fields",
+            "jump-path",
             "local-fallback"
         ]
     }
