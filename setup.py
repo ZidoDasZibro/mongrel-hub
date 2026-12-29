@@ -334,7 +334,7 @@ def win_requirements_hash():
 
 WIN_CHECK_DEPS = (
     "import fastapi,uvicorn,multipart,pydantic,httpx,itsdangerous,grpc;"
-    "import PIL,pytesseract,requests,mss,pynput;"
+    "import PIL,pytesseract,requests,mss,pynput,qrcode;"
     "from importlib.metadata import version;version('sc-telemetry')"
 )
 
@@ -1132,43 +1132,71 @@ def win_serve(app, port, reload=False):
         raise RuntimeError("Mongrel Hub stopped before the web server started.")
 
 
-def do_setup():
-    """Perform the actual setup (must be elevated)."""
-    if IS_WINDOWS:
-        win_init()
-        win_prepare_environment()
-        return win_setup(force=True)
-    print("Mongrel Hub first-launch setup...")
-    MARKER.parent.mkdir(parents=True, exist_ok=True)
+def _linux_lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(("192.0.2.1", 80))
+        return s.getsockname()[0]
+    except OSError:
+        return None
+    finally:
+        s.close()
 
-    if IS_LINUX:
-        run(["dnf", "install", "-y", "avahi", "nss-mdns"])
-        run(["systemctl", "enable", "--now", "avahi-daemon"])
-        run(["firewall-cmd", "--add-service=mdns", "--permanent"])
-        run(["firewall-cmd", "--add-port=80/tcp", "--permanent"])
-        run(["firewall-cmd", "--reload"])
-        run(["hostnamectl", "set-hostname", "mongrel-hub"])
-        run(["systemctl", "restart", "avahi-daemon"])
-        py = VENV / "bin/python"
-        if py.exists():
-            real_py = py.resolve()
-            run(["setcap", "cap_net_bind_service=+ep", str(real_py)])
-        # Desktop launcher
-        home = Path.home()
-        if os.getenv("SUDO_USER"):
-            import pwd
-            home = Path(pwd.getpwnam(os.getenv("SUDO_USER")).pw_dir)
-        elif os.getenv("PKEXEC_UID"):
-            import pwd
-            home = Path(pwd.getpwuid(int(os.getenv("PKEXEC_UID"))).pw_dir)
-        desktop = home / "Desktop" / "Mongrel Hub.desktop"
-        desktop.parent.mkdir(exist_ok=True)
-        icon = ROOT / "static" / "mongrel-logo.png"
-        py_exec = VENV / "bin/python"
-        launcher = f"""[Desktop Entry]
+
+def _linux_real_user():
+    """Return (uid, gid, home_path) for the invoking user even when elevated via sudo/pkexec."""
+    import pwd
+    uid = None
+    if os.getenv("PKEXEC_UID"):
+        uid = int(os.getenv("PKEXEC_UID"))
+    elif os.getenv("SUDO_UID"):
+        uid = int(os.getenv("SUDO_UID"))
+    elif os.getenv("SUDO_USER"):
+        uid = pwd.getpwnam(os.getenv("SUDO_USER")).pw_uid
+    if uid is not None:
+        info = pwd.getpwuid(uid)
+        return info.pw_uid, info.pw_gid, Path(info.pw_dir)
+    info = pwd.getpwuid(os.getuid())
+    return info.pw_uid, info.pw_gid, Path(info.pw_dir)
+
+
+def linux_install_venv(reinstall: bool = False):
+    """Create or update ./venv and install requirements.txt (idempotent, non-root)."""
+    req = ROOT / "requirements.txt"
+    if not req.exists():
+        raise RuntimeError(f"requirements.txt not found in {ROOT}")
+    venv_py = VENV / "bin" / "python"
+    stamp = VENV / ".requirements.sha256"
+
+    if reinstall and VENV.exists():
+        print("Removing existing virtual environment...")
+        shutil.rmtree(VENV)
+
+    if not venv_py.exists():
+        print(f"Creating virtual environment at {VENV}...")
+        subprocess.check_call([sys.executable, "-m", "venv", str(VENV)])
+
+    req_hash = hashlib.sha256(req.read_bytes()).hexdigest()
+    old_hash = stamp.read_text(encoding="utf-8").strip() if stamp.exists() else ""
+    if old_hash != req_hash:
+        print("Installing Python dependencies from requirements.txt...")
+        subprocess.check_call([str(venv_py), "-m", "pip", "install", "--upgrade", "pip", "--quiet"])
+        subprocess.check_call([str(venv_py), "-m", "pip", "install", "-r", str(req)])
+        stamp.write_text(req_hash + "\n", encoding="utf-8")
+    else:
+        print("Python dependencies are already up to date.")
+    return venv_py
+
+
+def linux_install_desktop_launcher(home: Path, uid: int = None, gid: int = None):
+    """Install user desktop launcher (no root required)."""
+    icon = ROOT / "static" / "mongrel-logo.png"
+    launcher_sh = ROOT / "mongrel-hub.sh"
+    exec_cmd = str(launcher_sh) if launcher_sh.exists() else f"{VENV / 'bin/python'} {ROOT / 'main.py'}"
+    launcher = f"""[Desktop Entry]
 Name=Mongrel Hub
 Comment=Start Mongrel Hub
-Exec={py_exec} {ROOT / "main.py"}
+Exec={exec_cmd}
 Path={ROOT}
 Icon={icon}
 Terminal=false
@@ -1176,66 +1204,239 @@ Type=Application
 Categories=Network;
 StartupNotify=true
 """
-        desktop.write_text(launcher)
-        os.chmod(desktop, 0o755)
-        app_dir = home / ".local/share/applications"
-        app_dir.mkdir(parents=True, exist_ok=True)
-        (app_dir / "mongrel-hub.desktop").write_text(launcher)
-        print(f"Launcher: {desktop}")
+    written = []
+    app_dir = home / ".local" / "share" / "applications"
+    app_dir.mkdir(parents=True, exist_ok=True)
+    app_file = app_dir / "mongrel-hub.desktop"
+    app_file.write_text(launcher, encoding="utf-8")
+    os.chmod(app_file, 0o755)
+    written.append(app_file)
 
-    MARKER.write_text("done\n")
-    # Hand ownership of data/ and launchers back to the real user
+    desktop_dir = home / "Desktop"
+    if desktop_dir.is_dir():
+        desk_file = desktop_dir / "Mongrel Hub.desktop"
+        desk_file.write_text(launcher, encoding="utf-8")
+        os.chmod(desk_file, 0o755)
+        written.append(desk_file)
+
+    if uid is not None and gid is not None and is_admin():
+        for p in written:
+            try:
+                os.chown(p, uid, gid)
+            except OSError:
+                pass
+    return written
+
+
+def linux_install_autostart(home: Path = None):
+    """Install and enable a generic user-level systemd service for Mongrel Hub."""
+    if home is None:
+        home = Path.home()
+    unit_dir = home / ".config" / "systemd" / "user"
+    unit_dir.mkdir(parents=True, exist_ok=True)
+    unit_path = unit_dir / "mongrel-hub.service"
+    venv_py = VENV / "bin" / "python"
+    unit_text = f"""[Unit]
+Description=Mongrel Hub Local Client
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={ROOT}
+Environment=MONGREL_SKIP_SETUP=1
+ExecStart={venv_py} {ROOT / "main.py"}
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+"""
+    unit_path.write_text(unit_text, encoding="utf-8")
+    print(f"Installed user systemd unit: {unit_path}")
+    if shutil.which("systemctl") and not is_admin():
+        r1 = subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
+        r2 = subprocess.run(["systemctl", "--user", "enable", "mongrel-hub.service"], check=False)
+        if r1.returncode == 0 and r2.returncode == 0:
+            print("Enabled mongrel-hub.service for login autostart.")
+            print("  Start now:   systemctl --user start mongrel-hub.service")
+            print("  Check logs:  journalctl --user -u mongrel-hub.service -f")
+        else:
+            print("Note: could not talk to user systemd (no active user session). Enable later with:")
+            print("  systemctl --user daemon-reload && systemctl --user enable --now mongrel-hub.service")
+    return unit_path
+
+
+def linux_uninstall_autostart(home: Path = None):
+    """Disable and remove the user-level systemd service."""
+    if home is None:
+        home = Path.home()
+    unit_path = home / ".config" / "systemd" / "user" / "mongrel-hub.service"
+    if shutil.which("systemctl") and not is_admin():
+        subprocess.run(["systemctl", "--user", "disable", "--now", "mongrel-hub.service"], check=False)
+    if unit_path.exists():
+        unit_path.unlink()
+        print(f"Removed {unit_path}")
+    else:
+        print(f"No user systemd unit found at {unit_path}")
+    if shutil.which("systemctl") and not is_admin():
+        subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
+
+
+def _linux_print_summary(port80_ready: bool = False):
+    lan_ip = _linux_lan_ip()
+    real_py = (VENV / "bin" / "python").resolve() if (VENV / "bin" / "python").exists() else Path(sys.executable).resolve()
+    port_note = "" if port80_ready else ":8000"
+    print("\n=== Mongrel Hub Linux Setup Complete ===")
+    print(f"  Install dir:    {ROOT}")
+    print(f"  Start command:  {ROOT / 'mongrel-hub.sh'}")
+    print(f"  Local URL:      http://127.0.0.1{port_note}")
+    if lan_ip:
+        print(f"  LAN URL:        http://{lan_ip}{port_note}  (use this on Android/tablet)")
+    if not port80_ready:
+        print("\nOptional: to bind port 80 without root (so URLs need no :8000), run once:")
+        print(f"  sudo setcap cap_net_bind_service=+ep {real_py}")
+        if shutil.which("firewall-cmd"):
+            print("  sudo firewall-cmd --add-port=80/tcp --add-port=8000-8005/tcp --permanent && sudo firewall-cmd --reload")
+        elif shutil.which("ufw"):
+            print("  sudo ufw allow 80/tcp && sudo ufw allow 8000:8005/tcp")
+    print("")
+
+
+def _linux_has_port80_cap() -> bool:
+    py = VENV / "bin" / "python"
+    target = py.resolve() if py.exists() else Path(sys.executable).resolve()
+    if shutil.which("getcap"):
+        r = subprocess.run(["getcap", str(target)], capture_output=True, text=True, check=False)
+        if "cap_net_bind_service" in (r.stdout or ""):
+            return True
     try:
-        import pwd
-        uid = None
-        if os.getenv("PKEXEC_UID"):
-            uid = int(os.getenv("PKEXEC_UID"))
-        elif os.getenv("SUDO_UID"):
-            uid = int(os.getenv("SUDO_UID"))
-        elif os.getenv("SUDO_USER"):
-            uid = pwd.getpwnam(os.getenv("SUDO_USER")).pw_uid
-        if uid is not None:
-            user_info = pwd.getpwuid(uid)
-            home = Path(user_info.pw_dir)
-            # Fix data dir
-            for p in [MARKER.parent, MARKER]:
-                if p.exists():
-                    os.chown(p, uid, user_info.pw_gid)
-            # Fix desktop launchers
-            for launcher in [
-                home / "Desktop" / "Mongrel Hub.desktop",
-                home / ".local/share/applications" / "mongrel-hub.desktop",
-            ]:
-                if launcher.exists():
-                    os.chown(launcher, uid, user_info.pw_gid)
-            print(f"Ownership restored to uid {uid}")
-    except Exception as e:
-        print(f"Could not restore ownership: {e}")
-    print("Setup complete. Subsequent launches will skip this.")
-    print("Open http://mongrel-hub.local from any device on the network.")
+        val = int(Path("/proc/sys/net/ipv4/ip_unprivileged_port_start").read_text().strip())
+        if val <= 80:
+            return True
+    except Exception:
+        pass
+    return False
+
+
+def do_setup(set_hostname: bool = False):
+    """Perform elevated system setup (Avahi/mDNS, firewall, port 80 setcap)."""
+    if IS_WINDOWS:
+        win_init()
+        win_prepare_environment()
+        return win_setup(force=True)
+    print("Mongrel Hub Linux system setup...")
+    MARKER.parent.mkdir(parents=True, exist_ok=True)
+
+    if IS_LINUX:
+        if shutil.which("dnf"):
+            run(["dnf", "install", "-y", "avahi", "nss-mdns"])
+        elif shutil.which("apt-get"):
+            run(["apt-get", "install", "-y", "avahi-daemon", "libnss-mdns"])
+        elif shutil.which("pacman"):
+            run(["pacman", "-S", "--noconfirm", "--needed", "avahi", "nss-mdns"])
+        else:
+            print("  Note: unknown package manager — install avahi / nss-mdns manually if you want .local mDNS.")
+
+        if shutil.which("systemctl"):
+            run(["systemctl", "enable", "--now", "avahi-daemon"])
+
+        if shutil.which("firewall-cmd"):
+            run(["firewall-cmd", "--add-service=mdns", "--permanent"])
+            run(["firewall-cmd", "--add-port=80/tcp", "--permanent"])
+            run(["firewall-cmd", "--add-port=8000-8005/tcp", "--permanent"])
+            run(["firewall-cmd", "--reload"])
+        elif shutil.which("ufw"):
+            run(["ufw", "allow", "5353/udp"])
+            run(["ufw", "allow", "80/tcp"])
+            run(["ufw", "allow", "8000:8005/tcp"])
+
+        if set_hostname and shutil.which("hostnamectl"):
+            print("Setting system hostname to 'mongrel-hub' (--set-hostname was requested)...")
+            run(["hostnamectl", "set-hostname", "mongrel-hub"])
+            if shutil.which("systemctl"):
+                run(["systemctl", "restart", "avahi-daemon"])
+        else:
+            print("  Skipping hostname change (pass --set-hostname if you want to rename this PC to 'mongrel-hub').")
+
+        py = VENV / "bin" / "python"
+        real_py = py.resolve() if py.exists() else Path(sys.executable).resolve()
+        if shutil.which("setcap"):
+            run(["setcap", "cap_net_bind_service=+ep", str(real_py)])
+        else:
+            print(f"  Note: setcap not found; hub will automatically fall back to ports 8000-8005.")
+
+        uid, gid, home = _linux_real_user()
+        written = linux_install_desktop_launcher(home, uid=uid, gid=gid)
+        for p in written:
+            print(f"Launcher: {p}")
+
+        MARKER.write_text("done\n", encoding="utf-8")
+        if is_admin():
+            for p in (MARKER.parent, MARKER):
+                try:
+                    os.chown(p, uid, gid)
+                except OSError:
+                    pass
+
+    print("System setup complete.")
+
+
+def linux_install_cli(argv=None) -> int:
+    """Non-root-by-default Linux installer CLI (used by install.py and setup.py)."""
+    import argparse
+    parser = argparse.ArgumentParser(description="Mongrel Hub Linux installer")
+    parser.add_argument("--reinstall", action="store_true", help="Rebuild ./venv from scratch")
+    parser.add_argument("--no-venv", action="store_true", help="Skip venv creation/dependency install")
+    parser.add_argument("--autostart", action="store_true", help="Install and enable user systemd autostart service")
+    parser.add_argument("--uninstall-autostart", action="store_true", help="Remove user systemd autostart service")
+    parser.add_argument("--system", action="store_true", help="Run elevated system setup (Avahi/mDNS, firewall, port 80 setcap)")
+    parser.add_argument("--set-hostname", action="store_true", help="Opt-in with --system: rename this machine to 'mongrel-hub'")
+    args = parser.parse_args(argv if argv is not None else [])
+
+    if args.uninstall_autostart:
+        linux_uninstall_autostart()
+        return 0
+
+    if not args.no_venv and not is_admin():
+        linux_install_venv(reinstall=args.reinstall)
+
+    if args.system:
+        if not is_admin():
+            cmd = [sys.executable, str(Path(__file__).resolve()), "--system", "--no-venv"]
+            if args.set_hostname:
+                cmd.append("--set-hostname")
+            if shutil.which("pkexec"):
+                os.execvp("pkexec", ["pkexec"] + cmd)
+            os.execvp("sudo", ["sudo"] + cmd)
+        do_setup(set_hostname=args.set_hostname)
+    else:
+        MARKER.parent.mkdir(parents=True, exist_ok=True)
+        MARKER.write_text("done\n", encoding="utf-8")
+        written = linux_install_desktop_launcher(Path.home())
+        for p in written:
+            print(f"Launcher: {p}")
+
+    if args.autostart:
+        linux_install_autostart()
+
+    _linux_print_summary(port80_ready=_linux_has_port80_cap())
+    return 0
+
 
 def ensure_setup():
-    """Call this from main.py. If setup is needed, elevate and do it."""
+    """Call this from main.py or install.py."""
     if IS_WINDOWS:
         win_init()
         with win_lock():
             win_prepare_environment()
             return win_setup(force=False)
-    if not needs_setup():
-        return
-    if not is_admin():
-        print("First launch — requesting elevation for setup...")
-        elevate_and_setup()
-        sys.exit(0)
-    do_setup()
+    return linux_install_cli([])
+
 
 if __name__ == "__main__":
-    # When re-launched elevated
     if IS_WINDOWS:
         if "--windows-firewall" in sys.argv[1:]:
             sys.exit(win_firewall_helper())
         win_install_entry()
-    elif is_admin():
-        do_setup()
     else:
-        ensure_setup()
+        sys.exit(linux_install_cli(sys.argv[1:]))

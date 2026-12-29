@@ -43,26 +43,26 @@ def bootstrap():
     py = venv_python()
     print("Installing dependencies...")
     subprocess.check_call([str(pip), "install", "-r", str(ROOT / "requirements.txt")])
-    subprocess.check_call([str(pip), "install", "pillow", "pytesseract", "requests", "mss", "pynput"])
     print("Re-launching with venv Python...")
     os.execv(str(py), [str(py), str(ROOT / "main.py")] + sys.argv[1:])
     return True
 
 def ensure_setup():
-    """Run elevated setup if the marker is missing."""
+    """Run first-launch setup on Windows; on Linux stay non-root and print optional tips."""
+    if os.getenv("MONGREL_SKIP_SETUP", "").strip().lower() in ("1", "true", "yes"):
+        return
     if MARKER.exists():
         return
-    print("First launch: running system setup (may prompt for password)...")
-    setup = ROOT / "setup.py"
     if IS_WINDOWS:
         import setup
         setup.ensure_setup()
     else:
-        import shutil
-        if shutil.which("pkexec"):
-            subprocess.call(["pkexec", sys.executable, str(setup)])
-        else:
-            subprocess.call(["sudo", sys.executable, str(setup)])
+        MARKER.parent.mkdir(parents=True, exist_ok=True)
+        try:
+            MARKER.write_text("done\n", encoding="utf-8")
+        except OSError:
+            pass
+        print("First launch (Linux): starting without root. For optional port 80 / mDNS setup run 'python3 install.py --system', or './mongrel-hub.sh --install-autostart' for login autostart.")
 
 if __name__ == "__main__":
     # Windows: report startup and import errors even when no console is attached.
@@ -190,10 +190,54 @@ if __name__ == "__main__":
         }
 
     import argparse
+    import socket as _socket
+
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=int(os.getenv("MONGREL_PORT", "80")))
+    parser.add_argument("--skip-setup", action="store_true", help="Skip first-launch setup checks")
     args = parser.parse_args()
     reload = os.getenv("MONGREL_RELOAD", "0") == "1"
+
+    def _detect_lan_ip():
+        s = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
+        try:
+            s.connect(("192.0.2.1", 80))
+            return s.getsockname()[0]
+        except OSError:
+            return None
+        finally:
+            s.close()
+
+    def _probe_bind(port):
+        """Return (ok, error_or_None). Pre-check because uvicorn exits instead of raising OSError."""
+        s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+        try:
+            s.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
+            s.bind(("0.0.0.0", port))
+            return True, None
+        except OSError as err:
+            return False, err
+        finally:
+            s.close()
+
+    def _pick_linux_port(requested):
+        candidates = [requested] + [p for p in range(8000, 8006) if p != requested]
+        first_err = None
+        for idx, port in enumerate(candidates):
+            ok, err = _probe_bind(port)
+            if ok:
+                if idx > 0:
+                    if isinstance(first_err, PermissionError) or getattr(first_err, "errno", None) == 13:
+                        real_py = Path(sys.executable).resolve()
+                        print(f"Port {requested} requires elevated privileges. Using port {port} instead.")
+                        print(f"  To allow port 80 without root, run once: sudo setcap cap_net_bind_service=+ep {real_py}")
+                    else:
+                        print(f"Port {requested} is unavailable ({first_err}). Using port {port} instead.")
+                return port
+            if idx == 0:
+                first_err = err
+        print(f"Failed to bind any port ({candidates}): {first_err}")
+        sys.exit(1)
 
     def start(port):
         if IS_WINDOWS:
@@ -210,20 +254,14 @@ if __name__ == "__main__":
                 _windows_setup.win_report_exception()
                 sys.exit(1)
             return
-        print(f"Mongrel Hub starting on http://0.0.0.0:{port}")
-        lan = f"http://mongrel-hub.local{'' if port == 80 else ':' + str(port)}"
-        print(f"LAN URL (mDNS): {lan}")
-        uvicorn.run(app, host="0.0.0.0", port=port, reload=reload, timeout_graceful_shutdown=5)
+        actual_port = _pick_linux_port(port)
+        suffix = "" if actual_port == 80 else f":{actual_port}"
+        lan_ip = _detect_lan_ip()
+        print(f"Mongrel Hub starting on http://0.0.0.0:{actual_port}")
+        print(f"  Local URL:      http://127.0.0.1{suffix}")
+        if lan_ip:
+            print(f"  LAN URL:        http://{lan_ip}{suffix}  (recommended for Android/tablet)")
+        print(f"  mDNS URL:       http://mongrel-hub.local{suffix}")
+        uvicorn.run(app, host="0.0.0.0", port=actual_port, reload=reload, timeout_graceful_shutdown=5)
 
-    try:
-        start(args.port)
-    except PermissionError:
-        print(f"Port {args.port} requires elevated privileges. Falling back to 8000.")
-        start(8000)
-    except OSError as e:
-        if "Address already in use" in str(e) or getattr(e, "errno", None) == 98:
-            print(f"Port {args.port} in use. Falling back to 8000.")
-            start(8000)
-        else:
-            print(f"Failed to start: {e}")
-            sys.exit(1)
+    start(args.port)

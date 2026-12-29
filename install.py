@@ -1,7 +1,14 @@
 #!/usr/bin/env python3
 """
-Thin wrapper — the real setup lives in setup.py and runs automatically
-on the first launch of Mongrel Hub.
+Mongrel Hub installer entry point.
+
+Windows: delegates to setup.win_install_entry().
+Linux/macOS: runs non-root setup by default (venv, dependencies, desktop launcher).
+Optional flags on Linux:
+  --autostart      Install and enable a user-level systemd service
+  --system         Run elevated system setup (mDNS/Avahi, firewall, port 80 setcap)
+  --set-hostname   Opt-in with --system: set machine hostname to 'mongrel-hub'
+  --reinstall      Rebuild the virtual environment from scratch
 """
 import sys
 
@@ -21,8 +28,7 @@ if __name__ == "__main__" and sys.platform == "win32":
         sys.exit(1)
     win_install_entry()
 else:
-    from setup import ensure_setup
+    from setup import linux_install_cli
 
     if __name__ == "__main__":
-        ensure_setup()
-        print("Done. You can now launch Mongrel Hub normally.")
+        sys.exit(linux_install_cli(sys.argv[1:]))

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Mongrel Hub portable Linux launcher.
-# Extract the archive anywhere and run: ./mongrel-hub.sh
-# The first run creates ./venv and installs requirements.txt.
+# Mongrel Hub portable Linux launcher & installer.
+# Extract or clone anywhere and run: ./mongrel-hub.sh
+# First run creates ./venv and installs requirements.txt (no root needed).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
@@ -12,17 +12,21 @@ REQ="$SCRIPT_DIR/requirements.txt"
 
 usage() {
   cat <<'EOF'
-Mongrel Hub launcher
+Mongrel Hub Linux launcher
 
 Usage: ./mongrel-hub.sh [option]
 
-  (no option)     Create the virtual environment if needed, then start Mongrel Hub
-  --reinstall     Delete the local venv, rebuild it, then start
-  -h, --help      Show this help
+  (no option)            Create/update the virtual environment, then start Mongrel Hub
+  --setup                Set up venv, dependencies, and desktop launcher, then exit
+  --install-autostart    Install and enable a user systemd service (no root needed)
+  --uninstall-autostart  Disable and remove the user systemd service
+  --reinstall            Delete the local venv, rebuild it, then start
+  --port PORT            Port to bind (default: 80, falls back to 8000-8005 automatically)
+  -h, --help             Show this help
 
 Environment:
   SC_TELEMETRY_PASSPHRASE   Enables live Star Citizen telemetry.
-  MONGREL_PORT              Port to request (default: the hub's own default, port 80).
+  MONGREL_PORT              Port to request (default: 80, auto-falls back to 8000-8005).
 EOF
 }
 
@@ -52,16 +56,28 @@ req_hash() {
 }
 
 REINSTALL=0
+SETUP_ONLY=0
+INSTALL_AUTOSTART=0
+UNINSTALL_AUTOSTART=0
 FORWARD=()
-for arg in "$@"; do
-  case "$arg" in
+while [ "$#" -gt 0 ]; do
+  case "$1" in
     -h|--help) usage; exit 0 ;;
     --reinstall) REINSTALL=1 ;;
-    *) FORWARD+=("$arg") ;;
+    --setup|--install-only) SETUP_ONLY=1 ;;
+    --install-autostart) INSTALL_AUTOSTART=1 ;;
+    --uninstall-autostart) UNINSTALL_AUTOSTART=1 ;;
+    *) FORWARD+=("$1") ;;
   esac
+  shift
 done
 
 need_python
+
+if [ "$UNINSTALL_AUTOSTART" -eq 1 ]; then
+  exec python3 "$SCRIPT_DIR/setup.py" --uninstall-autostart
+fi
+
 if [ ! -f "$REQ" ]; then
   echo "mongrel-hub: requirements.txt is missing next to the launcher." >&2
   exit 1
@@ -92,8 +108,21 @@ else
   echo "Dependencies are up to date."
 fi
 
+if [ "$INSTALL_AUTOSTART" -eq 1 ]; then
+  "$VENV_PY" "$SCRIPT_DIR/setup.py" --autostart --no-venv
+  if [ "$SETUP_ONLY" -eq 1 ]; then
+    exit 0
+  fi
+  exit 0
+fi
+
+if [ "$SETUP_ONLY" -eq 1 ]; then
+  exec "$VENV_PY" "$SCRIPT_DIR/setup.py" --no-venv
+fi
+
 cd "$SCRIPT_DIR"
-echo "Starting Mongrel Hub (Ctrl+C to stop). Open http://127.0.0.1 after it starts."
+export MONGREL_SKIP_SETUP=1
+echo "Starting Mongrel Hub (Ctrl+C to stop)..."
 if [ "${#FORWARD[@]}" -gt 0 ]; then
   exec "$VENV_PY" "$SCRIPT_DIR/main.py" "${FORWARD[@]}"
 else

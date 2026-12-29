@@ -152,19 +152,33 @@ Download `mongrel-hub-flutter-windows-x64.zip` from [Releases](https://github.co
 ```bash
 git clone https://github.com/ZidoDasZibro/mongrel-hub.git
 cd mongrel-hub
-python3 install.py
+python3 install.py          # non-root: creates venv, installs all deps, creates launcher
+./mongrel-hub.sh            # starts the hub (auto-falls back to port 8000-8005 if port 80 needs root)
 ```
 
-This does everything:
-- Creates a venv and installs dependencies
-- Sets up mDNS so the hub is reachable as **http://mongrel-hub.local** from any device on the network
-- Configures the hub to listen on port 80 (no port in the URL)
-- Opens the firewall
-- Creates a double-click launcher on your Desktop
+What `python3 install.py` does without root:
+- Creates `./venv` and installs every dependency from `requirements.txt` (including OCR/mining scanner packages and QR code support)
+- Creates the application menu launcher (and Desktop shortcut if `~/Desktop` exists)
+- Prints your local URL and LAN IP URL (for phones and tablets)
+- Safe to re-run (idempotent; skips reinstalling dependencies when `requirements.txt` is unchanged; pass `--reinstall` to rebuild the venv)
 
-The system setup step uses `dnf`, `systemd`, `firewalld` and `setcap` (Fedora / Nobara). On other distributions, use the manual install and set up Avahi/mDNS and the firewall yourself if you want the `mongrel-hub.local` name.
+**Optional login autostart (no root needed):**
+```bash
+python3 install.py --autostart
+# or: ./mongrel-hub.sh --install-autostart
+systemctl --user start mongrel-hub.service
+```
 
-After that, no terminal is needed. Double-click **Mongrel Hub** on the Desktop, or just open **http://mongrel-hub.local** in any browser on the network.
+**Optional port 80 + mDNS + firewall setup (requires root):**
+If you want `http://<PC-IP>` without `:8000`, run the system helper or apply the one-line `setcap` command yourself:
+```bash
+python3 install.py --system          # installs Avahi/mDNS, opens ports 80 & 8000-8005, sets cap_net_bind_service
+# Optional: add --set-hostname ONLY if you want to rename this PC to "mongrel-hub" (off by default)
+```
+Or just enable port 80 without changing anything else:
+```bash
+sudo setcap cap_net_bind_service=+ep "$(readlink -f venv/bin/python)"
+```
 
 ### Manual install (if you prefer)
 
