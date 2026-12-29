@@ -81,6 +81,7 @@ if __name__ == "__main__":
     from fastapi.responses import HTMLResponse
     import uvicorn
     from modules import telemetry, fleet, map_module, mining, org, inventory, config, live_map, systems, hologram, ops, refinery, extras, scanner_router, jumpguide, versemfd_adapter, lookup, versemfd_converter
+    from modules import mode_switch, deck_api, ship_layouts, starter_layouts, sessions, mining_advice, mining_yield, prices, actions, pairing, layout, updater
 
     app = FastAPI(title="Mongrel Hub", version="1.15.0")
 
@@ -102,6 +103,18 @@ if __name__ == "__main__":
     app.include_router(versemfd_adapter.router, prefix="/api/versemfd", tags=["versemfd"])
     app.include_router(versemfd_converter.router, prefix="/api/versemfd-convert", tags=["versemfd-convert"])
     app.include_router(lookup.router, prefix="/api/lookup", tags=["lookup"])
+    app.include_router(mode_switch.router, prefix="/api/mode", tags=["mode"])
+    app.include_router(deck_api.router, prefix="/api/deck", tags=["deck"])
+    app.include_router(ship_layouts.router, prefix="/api/ship-layouts", tags=["ship-layouts"])
+    app.include_router(starter_layouts.router, prefix="/api/starter-layouts", tags=["starter-layouts"])
+    app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
+    app.include_router(mining_advice.router, prefix="/api/mining-advice", tags=["mining-advice"])
+    app.include_router(mining_yield.router, prefix="/api/mining-yield", tags=["mining-yield"])
+    app.include_router(prices.router, prefix="/api/prices", tags=["prices"])
+    app.include_router(actions.router, prefix="/api/actions", tags=["actions"])
+    app.include_router(pairing.router, prefix="/api/pairing", tags=["pairing"])
+    app.include_router(layout.router, prefix="/api/layout", tags=["layout"])
+    app.include_router(updater.router, prefix="/api/updater", tags=["updater"])
 
     app.mount("/static", StaticFiles(directory="static"), name="static")
 
