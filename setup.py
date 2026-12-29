@@ -923,7 +923,7 @@ def win_install_entry():
                 "config", "live_map", "systems", "hologram", "ops", "refinery", "extras",
                 "blueprint_farmer", "ship_models", "scanner_router",
                 "beacons", "layout", "updater", "groups", "mode_switch",
-                "ship_layouts", "deck_api", "mining_yield", "prices", "actions", "pairing",
+                "ship_layouts", "deck_layout", "deck_api", "mining_yield", "prices", "actions", "pairing",
                 "starter_layouts", "sessions", "mining_advice",
             ]
             check = "import importlib\n" + "\n".join(

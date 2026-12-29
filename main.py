@@ -179,7 +179,7 @@ if __name__ == "__main__":
         return {
             "app": "Mongrel Hub",
             "version": "1.15.0",
-            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "mining-yield", "prices", "actions", "pairing", "starter-layouts", "sessions", "mining-advice"],
+            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "deck-layout", "mining-yield", "prices", "actions", "pairing", "starter-layouts", "sessions", "mining-advice"],
             "discord_server": "1246275219866517615",
             "platform": "cross-platform (Windows + Linux)",
             "lan_accessible": True,

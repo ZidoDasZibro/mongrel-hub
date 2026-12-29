@@ -10,6 +10,7 @@ from typing import Any, Dict
 from fastapi import APIRouter, Body, HTTPException
 
 from modules import layout
+from modules import deck_layout
 
 router = APIRouter()
 DATA = layout.DATA
@@ -51,9 +52,14 @@ def _write(data: dict) -> None:
 def _result(ship_name: str, data: dict) -> dict:
     panels = data.get(_key(ship_name))
     custom = isinstance(panels, list)
+    # Core order is fixed. Specials and any saved extras sit after the core.
+    ordered = deck_layout.build_layout(ship_name, list(panels) if custom else None)
     return {
         "ship": ship_name.strip(),
-        "panels": list(panels) if custom else list(layout.DEFAULT_PANELS),
+        "panels": ordered,
+        "core": list(deck_layout.CORE_PANELS),
+        "specials": deck_layout.specials_for(ship_name),
+        "role": deck_layout.role_for(ship_name),
         "custom": custom,
     }
 
@@ -90,3 +96,16 @@ def delete_ship_layout(ship_name: str):
             del data[key]
             _write(data)
         return _result(ship_name, data)
+
+
+@router.get("/buttons/{ship_name}")
+def get_ship_buttons(ship_name: str):
+    """Fixed core order plus this ship's specials. Core never shifts."""
+    _key(ship_name)
+    return {
+        "ship": ship_name.strip(),
+        "panels": deck_layout.build_layout(ship_name),
+        "core": list(deck_layout.CORE_PANELS),
+        "specials": deck_layout.specials_for(ship_name),
+        "role": deck_layout.role_for(ship_name),
+    }

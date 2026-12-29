@@ -1,55 +1,132 @@
 {
   "Name": "Mongrel Hub",
-  "Version": "1.1.0",
+  "Version": "1.2.0",
   "Device": "StreamDeck",
+  "CoreOrder": [
+    "flight",
+    "shields",
+    "weapons",
+    "power",
+    "warnings",
+    "map"
+  ],
   "Actions": [
     {
-      "Name": "Speed",
-      "UUID": "mongrel.hub.speed",
-      "Tooltip": "Current ship speed",
-      "Poll": "/api/telemetry/latest",
-      "Path": "ship.speed"
+      "Name": "Flight",
+      "UUID": "mongrel.hub.flight",
+      "Tooltip": "Flight",
+      "Poll": "/api/deck/values",
+      "Path": "flight"
     },
     {
-      "Name": "Altitude",
-      "UUID": "mongrel.hub.altitude",
-      "Tooltip": "Altitude",
-      "Poll": "/api/telemetry/latest",
-      "Path": "ship.altitude"
+      "Name": "Shields",
+      "UUID": "mongrel.hub.shields",
+      "Tooltip": "Shields",
+      "Poll": "/api/deck/values",
+      "Path": "shields"
     },
     {
-      "Name": "Hull",
-      "UUID": "mongrel.hub.hull",
-      "Tooltip": "Hull integrity",
-      "Poll": "/api/telemetry/latest",
-      "Path": "ship.hull"
+      "Name": "Weapons",
+      "UUID": "mongrel.hub.weapons",
+      "Tooltip": "Weapons",
+      "Poll": "/api/deck/values",
+      "Path": "weapons"
     },
     {
-      "Name": "Health",
-      "UUID": "mongrel.hub.health",
-      "Tooltip": "Player health",
-      "Poll": "/api/telemetry/latest",
-      "Path": "player.health"
+      "Name": "Power",
+      "UUID": "mongrel.hub.power",
+      "Tooltip": "Power",
+      "Poll": "/api/deck/values",
+      "Path": "power"
     },
     {
-      "Name": "Oxygen",
-      "UUID": "mongrel.hub.oxygen",
-      "Tooltip": "Oxygen",
-      "Poll": "/api/telemetry/latest",
-      "Path": "player.oxygen"
+      "Name": "Warnings",
+      "UUID": "mongrel.hub.warnings",
+      "Tooltip": "Warnings",
+      "Poll": "/api/deck/values",
+      "Path": "warnings"
     },
     {
-      "Name": "Open MFD",
-      "UUID": "mongrel.hub.open-mfd",
-      "Tooltip": "Open compact MFD view",
-      "URL": "http://127.0.0.1:8000/mfd"
-    },
-    {
-      "Name": "Open Deck",
-      "UUID": "mongrel.hub.open-deck",
-      "Tooltip": "Open deck grid",
-      "URL": "http://127.0.0.1:8000/deck"
+      "Name": "Map",
+      "UUID": "mongrel.hub.map",
+      "Tooltip": "Map",
+      "Poll": "/api/deck/values",
+      "Path": "map"
     }
   ],
-  "Note": "Windows Stream Deck profile skeleton. Import into Stream Deck software or use as reference for a custom plugin that polls /api/telemetry/latest. Buttons open browser views or display polled values."
+  "ShipPages": {
+    "Mantis": {
+      "core": [
+        "flight",
+        "shields",
+        "weapons",
+        "power",
+        "warnings",
+        "map"
+      ],
+      "specials": [
+        "qed_snare",
+        "qed_dampen"
+      ],
+      "buttons": [
+        "flight",
+        "shields",
+        "weapons",
+        "power",
+        "warnings",
+        "map",
+        "qed_snare",
+        "qed_dampen"
+      ]
+    },
+    "Sabre Raven": {
+      "core": [
+        "flight",
+        "shields",
+        "weapons",
+        "power",
+        "warnings",
+        "map"
+      ],
+      "specials": [
+        "emp"
+      ],
+      "buttons": [
+        "flight",
+        "shields",
+        "weapons",
+        "power",
+        "warnings",
+        "map",
+        "emp"
+      ]
+    },
+    "Sabre Raven EX": {
+      "core": [
+        "flight",
+        "shields",
+        "weapons",
+        "power",
+        "warnings",
+        "map"
+      ],
+      "specials": [
+        "qed_dampen"
+      ],
+      "buttons": [
+        "flight",
+        "shields",
+        "weapons",
+        "power",
+        "warnings",
+        "map",
+        "qed_dampen"
+      ]
+    }
+  },
+  "ShipRoles": {
+    "Golem": "mining",
+    "Golem OX": "light cargo"
+  },
+  "Note": "Core order is fixed: flight, shields, weapons, power, warnings, map. Specials (Mantis: Snare+Dampen, Sabre Raven: EMP, Sabre Raven EX: Dampen) sit after the core and never shift it. Golem is mining; Golem OX is light cargo."
 }

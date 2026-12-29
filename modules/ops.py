@@ -83,17 +83,52 @@ async def import_discord_ops(events: List[Dict] = Body(...), session=Depends(req
     save_json(OPS_FILE, OPS)
     return {"imported": imported}
 
-@router.post("/op-code")
-async def create_op_code(op_id: str = Body(..., embed=True), session=Depends(require_permission("manage_ops"))):
+def _local_create_code(op_id: str) -> dict:
     import secrets
     code = secrets.token_hex(4).upper()
-    CODES[code] = {"op_id": op_id, "created": datetime.utcnow().isoformat()}
+    entry = {"op_id": op_id, "created": datetime.utcnow().isoformat()}
+    CODES[code] = entry
     save_json(CODES_FILE, CODES)
-    return {"code": code}
+    return {"code": code, **entry}
+
+
+@router.post("/op-code")
+async def create_op_code(op_id: str = Body(..., embed=True), session=Depends(require_permission("manage_ops"))):
+    """Create an OP code. Central hub first, local data/op_codes.json as fallback."""
+    from modules.groups import central_request, _central_unavailable
+    status, data = central_request("POST", "/api/ops/op-code", json_body={"op_id": op_id})
+    if status == 200 and isinstance(data, dict) and data.get("code"):
+        code = str(data["code"]).upper()
+        entry = {"op_id": op_id, "created": data.get("created") or datetime.utcnow().isoformat()}
+        CODES[code] = entry
+        save_json(CODES_FILE, CODES)
+        return {"code": code, "op_id": op_id, "source": "central"}
+    if not _central_unavailable(status, data):
+        detail = data.get("detail") if isinstance(data, dict) else None
+        raise HTTPException(status, detail or "Central hub rejected the request")
+    local = _local_create_code(op_id)
+    return {**local, "source": "local"}
+
 
 @router.post("/join-code")
 async def join_with_code(code: str = Body(..., embed=True)):
-    entry = CODES.get(code.upper())
+    """Join with an OP code. Central hub first, local data/op_codes.json as fallback."""
+    from modules.groups import central_request, _central_unavailable
+    code = str(code or "").strip().upper()
+    if not code:
+        raise HTTPException(status_code=400, detail="code is required")
+    status, data = central_request("POST", "/api/ops/join-code", json_body={"code": code})
+    if status == 200 and isinstance(data, dict) and data.get("op_id"):
+        entry = {"op_id": data["op_id"], "created": data.get("created") or datetime.utcnow().isoformat()}
+        CODES[code] = entry
+        save_json(CODES_FILE, CODES)
+        return {"joined": True, "op_id": data["op_id"], "source": "central"}
+    if status == 404 and isinstance(data, dict) and data.get("detail") == "Invalid code":
+        raise HTTPException(status_code=404, detail="Invalid code")
+    if not _central_unavailable(status, data):
+        detail = data.get("detail") if isinstance(data, dict) else None
+        raise HTTPException(status, detail or "Central hub rejected the request")
+    entry = CODES.get(code)
     if not entry:
         raise HTTPException(status_code=404, detail="Invalid code")
-    return {"joined": True, "op_id": entry["op_id"]}
+    return {"joined": True, "op_id": entry["op_id"], "source": "local"}

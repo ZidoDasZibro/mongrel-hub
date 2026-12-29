@@ -46,12 +46,16 @@ Central hub (separate service): https://github.com/ZidoDasZibro/mongrel-hub-cent
 - Anonymous org fleet + `fleetview.json` import
 - Ops calendar, org ranks, op codes
 - **OP groups** with 5-character share codes (no 0/O/1/I/L): create, join, leave. Groups are stored on the central hub first, with a local backup in `data/groups.json` when central is unreachable
-- **Party beacons** (medic, fuel, backup, danger, custom): short-lived shared markers. Beacons tagged with a group are shared through the central hub, with a local fallback when central is unreachable; ungrouped beacons stay local (`GET /api/beacons/list`)
+- **Party beacons** (medic, fuel, backup, danger, custom): short-lived shared markers. Beacons tagged with a group are shared through the central hub, with a local fallback in `data/beacons.json` when central is unreachable; ungrouped beacons stay local (`GET /api/beacons/list`)
+- **OP codes** (`/api/ops/op-code`, `/api/ops/join-code`): central hub first, with a local backup in `data/op_codes.json` when central is unreachable
 
 **Layouts**
 - Dashboard panel layout (`/api/layout`)
 - Per-ship panel layouts (`/api/layouts/ship/{ship_name}`): get, save, or clear a custom layout for each ship (stored in `data/ship_layouts.json`)
 - Starter layouts for each ship (`GET /api/layout/starter?ship=`) with a fixed core order; see [Starter layouts](#starter-layouts)
+- Fixed core button order on every ship and in Stream Deck / OpenDeck: **flight, shields, weapons, power, warnings, map**. The core never shifts.
+- Special buttons sit after the core: Mantis (Quantum Snare + Quantum Dampen), Sabre Raven (EMP), Sabre Raven EX (Quantum Dampen)
+- Ship roles: Golem is mining, Golem OX is light cargo
 - `static/layout-fill.js`: `applyLayout(panels)` hides, shows and reorders panels and sets the grid so the visible panels fill the space
 
 **Ship actions**
@@ -317,7 +321,7 @@ If the hub is unreachable, the client keeps working with local data:
 - Live map shows your own position
 - Local snare lanes still calculate
 - Inventory and fleet stay local
-- OP groups and group beacons use the local backup (`data/groups.json`, `data/beacons.json`)
+- OP groups, group beacons, and OP codes use the local backup (`data/groups.json`, `data/beacons.json`, `data/op_codes.json`)
 
 ### Hosting the hub (summary)
 
@@ -356,11 +360,11 @@ Telemetry polling for custom devices: `/api/telemetry/latest` or `/api/deck/valu
 
 ## Profiles
 
-- `profiles/streamdeck-mongrel-hub.json` — Windows Stream Deck
-- `profiles/opendeck-mongrel-hub.json` — Linux OpenDeck
+- `profiles/streamdeck-mongrel-hub.json` — Windows Stream Deck. Core order is flight, shields, weapons, power, warnings, map on every ship. Specials sit after the core.
+- `profiles/opendeck-mongrel-hub.json` — Linux OpenDeck. Same core order on every page. Specials sit after the core.
 - `static/streamdeck-profile.json` — hub action list (telemetry, scanner, blueprints, beacons, map, overlay)
 
-Import in the respective app.
+Import in the respective app. The core never shifts. Mantis adds Snare + Dampen, Sabre Raven adds EMP, Sabre Raven EX adds Dampen. Golem is mining; Golem OX is light cargo.
 
 ---
 

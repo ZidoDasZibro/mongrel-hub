@@ -1,21 +1,208 @@
 {
   "name": "Mongrel Hub",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "device": "OpenDeck",
+  "coreOrder": [
+    "flight",
+    "shields",
+    "weapons",
+    "power",
+    "warnings",
+    "map"
+  ],
   "pages": [
     {
-      "name": "Flight",
+      "name": "Core",
       "buttons": [
-        {"label": "Speed", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "ship.speed"},
-        {"label": "Alt", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "ship.altitude"},
-        {"label": "Hull", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "ship.hull"},
-        {"label": "Shield F", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "ship.shield_front"},
-        {"label": "Health", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "player.health"},
-        {"label": "O2", "action": "poll", "endpoint": "/api/telemetry/latest", "path": "player.oxygen"},
-        {"label": "MFD", "action": "open_url", "url": "http://127.0.0.1:8000/mfd"},
-        {"label": "Deck", "action": "open_url", "url": "http://127.0.0.1:8000/deck"}
+        {
+          "label": "Flight",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "flight"
+        },
+        {
+          "label": "Shields",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "shields"
+        },
+        {
+          "label": "Weapons",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "weapons"
+        },
+        {
+          "label": "Power",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "power"
+        },
+        {
+          "label": "Warnings",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "warnings"
+        },
+        {
+          "label": "Map",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "map"
+        }
+      ]
+    },
+    {
+      "name": "Mantis",
+      "buttons": [
+        {
+          "label": "Flight",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "flight"
+        },
+        {
+          "label": "Shields",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "shields"
+        },
+        {
+          "label": "Weapons",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "weapons"
+        },
+        {
+          "label": "Power",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "power"
+        },
+        {
+          "label": "Warnings",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "warnings"
+        },
+        {
+          "label": "Map",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "map"
+        },
+        {
+          "label": "Snare",
+          "action": "ship_special",
+          "endpoint": "/api/layouts/buttons/Mantis",
+          "path": "qed_snare"
+        },
+        {
+          "label": "Dampen",
+          "action": "ship_special",
+          "endpoint": "/api/layouts/buttons/Mantis",
+          "path": "qed_dampen"
+        }
+      ]
+    },
+    {
+      "name": "Sabre Raven",
+      "buttons": [
+        {
+          "label": "Flight",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "flight"
+        },
+        {
+          "label": "Shields",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "shields"
+        },
+        {
+          "label": "Weapons",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "weapons"
+        },
+        {
+          "label": "Power",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "power"
+        },
+        {
+          "label": "Warnings",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "warnings"
+        },
+        {
+          "label": "Map",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "map"
+        },
+        {
+          "label": "EMP",
+          "action": "ship_special",
+          "endpoint": "/api/layouts/buttons/Sabre Raven",
+          "path": "emp"
+        }
+      ]
+    },
+    {
+      "name": "Sabre Raven EX",
+      "buttons": [
+        {
+          "label": "Flight",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "flight"
+        },
+        {
+          "label": "Shields",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "shields"
+        },
+        {
+          "label": "Weapons",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "weapons"
+        },
+        {
+          "label": "Power",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "power"
+        },
+        {
+          "label": "Warnings",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "warnings"
+        },
+        {
+          "label": "Map",
+          "action": "poll",
+          "endpoint": "/api/deck/values",
+          "path": "map"
+        },
+        {
+          "label": "Dampen",
+          "action": "ship_special",
+          "endpoint": "/api/layouts/buttons/Sabre Raven EX",
+          "path": "qed_dampen"
+        }
       ]
     }
   ],
-  "note": "Linux OpenDeck profile skeleton. Place in ~/.config/opendeck/profiles/ and adapt buttons to OpenDeck's action format. Polls /api/telemetry/latest or opens browser views."
+  "shipRoles": {
+    "Golem": "mining",
+    "Golem OX": "light cargo"
+  },
+  "note": "Every page starts with the same core order: flight, shields, weapons, power, warnings, map. Specials sit after the core and do not shift it. Golem is mining; Golem OX is light cargo."
 }
