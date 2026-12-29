@@ -14,8 +14,9 @@ router = APIRouter()
 # If the package API changes, update _normalize() here.
 
 def _normalize(raw: dict) -> dict:
-    """Turn whatever the package returns into a stable shape."""
+    """Turn whatever the package returns into a stable shape, preserving existing fields."""
     return {
+        **raw,
         "source": raw.get("source", "none"),
         "timestamp": raw.get("timestamp", 0),
         "status": raw.get("status", "waiting"),
