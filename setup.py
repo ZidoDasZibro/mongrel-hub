@@ -1090,7 +1090,7 @@ def win_serve(app, port, reload=False):
     import uvicorn
 
     sock, actual = win_bind(port)
-    config = uvicorn.Config(app, host="0.0.0.0", port=actual, log_config=None if sys.stderr is None else uvicorn.config.LOGGING_CONFIG)
+    config = uvicorn.Config(app, host="0.0.0.0", port=actual, log_config=None if sys.stderr is None else uvicorn.config.LOGGING_CONFIG, timeout_graceful_shutdown=5)
     server = uvicorn.Server(config)
     stopped = threading.Event()
 
