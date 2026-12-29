@@ -1728,6 +1728,121 @@ def api_plan(blueprint: str = Query(..., min_length=1), system: str = ""):
     return make_plan(bid, system or None)
 
 
+def make_guidance(bid, system=None):
+    """Short, numbered checklist for unlocking the recommended blueprint mission."""
+    ctx = Context(system=system)
+    b = ctx.cat["blueprints"][bid]
+    routes = [ctx.route(mid, bid) for mid in b["sources"]]
+    routes.sort(key=lambda r: r["_score"])
+    usable = [r for r in routes if r["mission"]["status"] != "UNAVAILABLE"]
+    rec = usable[0] if usable else None
+    own = ctx.owned(bid)
+    out = {
+        "blueprint": {"id": bid, "name": b["name"]},
+        "owned": bool(own["owned"]),
+        "mission": None, "faction": None, "track": None, "track_label": None,
+        "current_rank": "Unknown", "current_rep": None, "rank_source": "unknown",
+        "required_rank": None, "required_rep": None,
+        "eligible": False, "status": None, "recommended_contracts": [], "steps": [],
+    }
+    if rec is None:
+        out["status"] = "UNAVAILABLE" if routes else "NO_SOURCES"
+        out["steps"] = [
+            "SCMDB lists no currently available mission that awards this blueprint." if routes
+            else "SCMDB lists no mission reward for this blueprint; it may come from non-mission loot.",
+            "Pick another blueprint, or refresh the SCMDB data later.",
+        ]
+        return out
+    m = rec["mission"]
+    status = m["status"]
+    out["mission"] = {"id": m["id"], "title": m["title"], "systems": m["systems"], "giver": m["giver"]}
+    out["faction"] = m["faction"] or m["giver"]
+    out["status"] = status
+
+    # Reputation requirement that blocks (or cannot be confirmed for) the recommended mission.
+    blocking = None
+    for req in m["requirements"]:
+        if req["state"] in ("needed", "unknown"):
+            blocking = req
+            break
+    if blocking is None and m["requirements"]:
+        blocking = m["requirements"][0]
+    track = blocking["track"] if blocking else None
+    if track:
+        rep = ctx.reps.get(track) or {}
+        out["track"] = track
+        out["track_label"] = track_label(ctx.cat, track)
+        out["faction"] = ctx.cat["tracks"][track]["faction"]
+        out["current_rep"] = rep.get("value")
+        out["rank_source"] = rep.get("source", "unknown")
+        out["current_rank"] = rep.get("rank") or "Unknown"
+    elif not m["requirements"]:
+        out["current_rank"] = "No reputation required"
+    if blocking and blocking.get("min") and blocking["state"] in ("needed", "unknown"):
+        out["required_rank"] = blocking["min"].get("name")
+        out["required_rep"] = blocking["min"].get("min")
+    eligible = status in ("UNLOCKED", "PREREQUISITE")
+    out["eligible"] = eligible
+
+    systems = m["systems"] or []
+    where = ", ".join(systems) if systems else "any system"
+    faction = out["faction"] or "the contract giver"
+    steps = []
+    if eligible:
+        steps.append(f'Your reputation is sufficient for {m["title"]}.')
+        steps.append(f'Open Contracts in mobiGlas and filter by {faction}' + (f' ({where})' if systems else "") + ".")
+        steps.append(("Complete " if m["once_only"] else "Accept and complete ") + f'{m["title"]} for a chance at {b["name"]}.')
+        if status == "PREREQUISITE":
+            missing = [p["title"] for p in m["prerequisites"] if not p["confirmed"]]
+            if missing:
+                steps.append("Prerequisite not confirmed in your logs: " + "; ".join(missing) + ".")
+        steps.append('Click "Sync from logs" afterwards to record the result and any blueprint drop.')
+        out["steps"] = steps
+        return out
+
+    # Collect recommended reputation contracts from the route's grind steps.
+    contracts = []
+    for s in rec["steps"]:
+        if s.get("type") == "reputation" and s.get("mission_id"):
+            entry = {"id": s["mission_id"], "title": s["title"], "detail": s["detail"],
+                     "systems": s.get("systems") or []}
+            mm = ctx.cat["missions"].get(s["mission_id"])
+            if mm:
+                entry["title"] = mm["title"]
+            contracts.append(entry)
+            for alt in (s.get("alternatives") or [])[:2]:
+                contracts.append({"id": alt["id"], "title": alt["title"], "systems": alt.get("systems") or [],
+                                  "detail": f'{alt["rep"]:g} rep per completion', "alternative": True})
+    seen = set()
+    contracts = [c for c in contracts if not (c["id"] in seen or seen.add(c["id"]))]
+    out["recommended_contracts"] = contracts[:5]
+
+    if status == "UNKNOWN_REP":
+        steps.append(f'Your {out["track_label"] or faction} rank is unknown. Set it on the Faction reputation tab, or run contracts and sync to infer it.')
+    else:
+        steps.append(f'Your {out["track_label"] or faction} rank is {out["current_rank"]}; {m["title"]} needs {out["required_rank"] or "a higher rank"}.')
+    steps.append("Open Contracts in mobiGlas (mission manager).")
+    steps.append(f'Filter the contract list by {faction}' + (f' and look in {where}' if systems else "") + ".")
+    if contracts:
+        names = "; ".join(
+            c["title"] + (f' ({", ".join(c["systems"])})' if c["systems"] else "") for c in contracts[:3]
+        )
+        steps.append("Pick one of the recommended reputation contracts: " + names + ".")
+    else:
+        steps.append(f'No accessible contract in the current data raises {faction} reputation; check the reputation tab for alternatives.')
+    steps.append(f'Complete the contracts, then click "Sync from logs" to refresh your inferred rank.')
+    steps.append(f'Once you reach {out["required_rank"] or "the required rank"}, farm {m["title"]} for {b["name"]}.')
+    out["steps"] = steps
+    return out
+
+
+@router.get("/api/blueprint-farmer/guidance")
+def api_guidance(blueprint: str = Query(..., min_length=1), system: str = ""):
+    prepare()
+    bid = resolve_blueprint(blueprint)
+    return make_guidance(bid, system or None)
+
+
 @router.get("/api/blueprint-farmer/missions/{mission_id}")
 def api_mission(mission_id: str):
     prepare()

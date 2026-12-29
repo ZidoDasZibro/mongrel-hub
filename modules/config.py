@@ -49,7 +49,7 @@ def save_prefs(data: Dict):
 PREFS = load_prefs()
 
 @router.get("/")
-async def get_prefs(session=Depends(require_permission("view_inventory"))):
+async def get_prefs():
     # Return prefs without secrets
     safe = {k: v for k, v in PREFS.items() if k not in ("hub_key", "discord_webhook")}
     safe["hub_key_set"] = bool(PREFS.get("hub_key"))

@@ -5,7 +5,6 @@ Modes:
 - watch   Passive Hover-Watch (default, no synthetic input). You hover items yourself.
 - manual  Guided Enter-to-capture of the current tooltip.
 - assets  Guided mobiGlas Assets page capture.
-- auto    Opt-in Auto-Sweep. Requires typing YES at the TOS warning every session.
 - log     Parse Game.log for blueprint and item events.
 
 Capture stays on the monitor Star Citizen is running on.
@@ -14,7 +13,6 @@ Capture stays on the monitor Star Citizen is running on.
 from __future__ import annotations
 
 import json
-import random
 import sys
 import time
 from datetime import datetime
@@ -33,15 +31,6 @@ except ImportError:
     import parser as scparse
     import sync
 
-try:
-    import pyautogui
-except Exception as exc:
-    pyautogui = None
-    PYAUTOGUI_ERROR = str(exc)
-else:
-    PYAUTOGUI_ERROR = None
-
-
 ROOT = Path(__file__).resolve().parent
 
 
@@ -56,7 +45,6 @@ class InventoryScanner:
         self.game_monitor = cap.get_game_monitor()
         self.region = None
         self.last_capture_backend = None
-        self.auto_confirmed = False
         self.session_items = []
         self._seen = set()
 
@@ -90,19 +78,6 @@ class InventoryScanner:
         self.last_capture_backend = backend
         self.region = region
         return img
-
-    def confirm_auto_warning(self) -> bool:
-        """Must be called and return True before any auto mouse movement."""
-        print("\n" + "=" * 60)
-        print("WARNING: AUTOMATIC SCANNING")
-        print("Moving the mouse automatically over inventory tiles is")
-        print("technically against Star Citizen Terms of Service.")
-        print("This can be detected. Use at your own risk.")
-        print("Manual mode and watch mode are safer alternatives.")
-        print("=" * 60)
-        resp = input("Type YES to confirm you understand and want to continue: ")
-        self.auto_confirmed = resp.strip().upper() == "YES"
-        return self.auto_confirmed
 
     def _remember(self, item: dict) -> bool:
         fp = scparse.item_fingerprint(item)
@@ -235,148 +210,6 @@ class InventoryScanner:
         self._save("inventory_watch", self.session_items)
         return self.session_items
 
-    def _cursor(self):
-        return pyautogui.position()
-
-    def _moved_away(self, expected, tolerance=28) -> bool:
-        try:
-            x, y = self._cursor()
-        except Exception:
-            return False
-        return abs(x - expected[0]) > tolerance or abs(y - expected[1]) > tolerance
-
-    def _human_move(self, x, y, abort_from=None):
-        """Eased quadratic Bezier move with slight control-point jitter."""
-        start = self._cursor()
-        sx, sy = start
-        if abort_from is not None and self._moved_away(abort_from):
-            raise RuntimeError("aborted")
-        mx = (sx + x) / 2 + random.uniform(-40, 40)
-        my = (sy + y) / 2 + random.uniform(-30, 30)
-        steps = random.randint(12, 22)
-        duration = random.uniform(0.18, 0.42)
-        for i in range(1, steps + 1):
-            t = i / steps
-            t = t * t * (3 - 2 * t)  # smoothstep easing
-            bx = (1 - t) ** 2 * sx + 2 * (1 - t) * t * mx + t ** 2 * x
-            by = (1 - t) ** 2 * sy + 2 * (1 - t) * t * my + t ** 2 * y
-            pyautogui.moveTo(int(bx), int(by), duration=0)
-            time.sleep(duration / steps)
-        pyautogui.moveTo(int(x), int(y), duration=0)
-        return (int(x), int(y))
-
-    def _grid_points(self):
-        self.refresh_monitor()
-        mx, my, mw, mh, _ = self.game_monitor
-        left = mx + mw * cap.AUTO_GRID_FRAC[0]
-        top = my + mh * cap.AUTO_GRID_FRAC[1]
-        width = mw * cap.AUTO_GRID_FRAC[2]
-        height = mh * cap.AUTO_GRID_FRAC[3]
-        step_x = max(48, int(mw * 0.065))
-        step_y = max(48, int(mh * 0.090))
-        points = []
-        y = top + step_y * 0.45
-        while y < top + height - step_y * 0.2:
-            x = left + step_x * 0.45
-            while x < left + width - step_x * 0.2:
-                jx = random.uniform(-step_x * 0.12, step_x * 0.12)
-                jy = random.uniform(-step_y * 0.12, step_y * 0.12)
-                points.append((int(x + jx), int(y + jy)))
-                x += step_x
-            y += step_y
-        return points
-
-    def _read_pagination(self):
-        img = self.capture_frac(cap.PAGINATION_FRAC)
-        if img is None:
-            return None, ""
-        text = scparse.ocr_pagination(img)
-        return scparse.parse_pagination(text), text
-
-    def _sweep_visible(self, commanded):
-        for x, y in self._grid_points():
-            if commanded is not None and self._moved_away(commanded):
-                raise RuntimeError("aborted")
-            commanded = self._human_move(x, y, abort_from=commanded)
-            time.sleep(random.uniform(0.35, 0.70))
-            if self._moved_away(commanded):
-                raise RuntimeError("aborted")
-            img, item = self.capture_tooltip()
-            if item and scparse.tooltip_is_useful(item) and self._remember(item):
-                self._print_item(item)
-        return commanded
-
-    def _scroll_inventory(self):
-        pyautogui.scroll(-4)
-        time.sleep(random.uniform(0.35, 0.6))
-
-    def scan_inventory_auto(self):
-        """Auto mouse sweep. Requires prior confirm_auto_warning() == True."""
-        if not self.auto_confirmed:
-            print("Auto mode blocked — call confirm_auto_warning() first.")
-            return []
-        if not pyautogui:
-            msg = "pyautogui not available"
-            if PYAUTOGUI_ERROR:
-                msg += f" ({PYAUTOGUI_ERROR})"
-            print(msg)
-            print("Auto-sweep cannot move the mouse on this session. Use watch or manual.")
-            return []
-
-        print("\n=== Inventory Auto Scan ===")
-        print("Sweeping the local inventory grid. Move the mouse yourself to abort.")
-        self.session_items = []
-        self._seen = set()
-        commanded = None
-        pages_done = 0
-        try:
-            while pages_done < 30:
-                commanded = self._sweep_visible(commanded)
-                # Scroll within the page while the panel content keeps changing.
-                unchanged = 0
-                before = self.capture_frac(cap.INVENTORY_FRAC)
-                before_sig = self._frame_signature(before) if before is not None else None
-                for _ in range(8):
-                    if commanded is not None and self._moved_away(commanded):
-                        raise RuntimeError("aborted")
-                    self._scroll_inventory()
-                    after = self.capture_frac(cap.INVENTORY_FRAC)
-                    after_sig = self._frame_signature(after) if after is not None else None
-                    if before_sig is not None and after_sig is not None and self._signature_delta(before_sig, after_sig) < 3.0:
-                        unchanged += 1
-                        if unchanged >= 2:
-                            break
-                    else:
-                        unchanged = 0
-                        commanded = self._sweep_visible(commanded)
-                    before_sig = after_sig
-
-                page, raw = self._read_pagination()
-                if page:
-                    print(f"  Page {page[0]}/{page[1]}")
-                    if page[0] >= page[1]:
-                        break
-                else:
-                    print("  Pagination not readable; stopping after this page.")
-                    break
-
-                nx, ny = cap.point_from_frac(cap.NEXT_PAGE_FRAC, self.game_monitor)
-                commanded = self._human_move(nx, ny, abort_from=commanded)
-                time.sleep(random.uniform(0.25, 0.45))
-                pyautogui.click()
-                commanded = (nx, ny)
-                time.sleep(random.uniform(0.6, 0.9))
-                pages_done += 1
-        except RuntimeError as exc:
-            if str(exc) == "aborted":
-                print("Auto scan aborted because the mouse was moved.")
-            else:
-                raise
-        except pyautogui.FailSafeException:
-            print("Auto scan aborted by fail-safe.")
-        self._save("inventory_auto", self.session_items)
-        return self.session_items
-
     def parse_log(self, log_path: str):
         events = []
         p = Path(log_path).expanduser()
@@ -424,7 +257,7 @@ class InventoryScanner:
             print(f"Warning: could not map or sync inventory ({type(exc).__name__}: {exc}). Raw scan is saved.")
 
 
-HELP = "watch | manual | assets | auto | log <path> | region-inv | region-assets | quit"
+HELP = "watch | manual | assets | log <path> | region-inv | region-assets | quit"
 
 
 def main(argv=None):
@@ -457,11 +290,6 @@ def main(argv=None):
 def _dispatch(s: InventoryScanner, cmd: str):
     if cmd == "watch":
         s.scan_watch()
-    elif cmd == "auto":
-        if s.confirm_auto_warning():
-            s.scan_inventory_auto()
-        else:
-            print("Auto mode blocked — confirmation was not YES.")
     elif cmd == "manual":
         s.scan_inventory_manual()
     elif cmd == "assets":

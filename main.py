@@ -122,6 +122,21 @@ if __name__ == "__main__":
     app.include_router(extras.router, prefix="/api/extras", tags=["extras"])
     from modules import blueprint_farmer
     app.include_router(blueprint_farmer.router, tags=["blueprint-farmer"])
+    from modules import beacons, layout, updater
+    app.include_router(beacons.router, prefix="/api/beacons", tags=["beacons"])
+    app.include_router(layout.router, prefix="/api/layout", tags=["layout"])
+    app.include_router(updater.router, prefix="/api/updater", tags=["updater"])
+    from modules import groups, mode_switch
+    app.include_router(groups.router, prefix="/api/groups", tags=["groups"])
+    app.include_router(mode_switch.router, prefix="/api/mode", tags=["mode"])
+    from modules import ship_layouts, deck_api
+    app.include_router(ship_layouts.router, prefix="/api/layouts", tags=["layouts"])
+    app.include_router(deck_api.router, prefix="/api/deck", tags=["deck"])
+    from modules import mining_yield, prices, actions, pairing
+    app.include_router(mining_yield.router, prefix="/api/mining", tags=["mining"])
+    app.include_router(prices.router, prefix="/api/prices", tags=["prices"])
+    app.include_router(actions.router, prefix="/api/actions", tags=["actions"])
+    app.include_router(pairing.router, prefix="/api/pairing", tags=["pairing"])
 
     app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -156,7 +171,7 @@ if __name__ == "__main__":
         return {
             "app": "Mongrel Hub",
             "version": "1.15.0",
-            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ops", "refinery", "extras"],
+            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "mining-yield", "prices", "actions", "pairing"],
             "discord_server": "1246275219866517615",
             "platform": "cross-platform (Windows + Linux)",
             "lan_accessible": True,
@@ -188,7 +203,7 @@ if __name__ == "__main__":
         print(f"Mongrel Hub starting on http://0.0.0.0:{port}")
         lan = f"http://mongrel-hub.local{'' if port == 80 else ':' + str(port)}"
         print(f"LAN URL (mDNS): {lan}")
-        uvicorn.run(app, host="0.0.0.0", port=port, reload=reload)
+        uvicorn.run(app, host="0.0.0.0", port=port, reload=reload, timeout_graceful_shutdown=5)
 
     try:
         start(args.port)

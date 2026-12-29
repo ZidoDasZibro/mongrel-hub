@@ -437,7 +437,47 @@ document.getElementById("ops-form")?.addEventListener("submit", async (e) => {
     loadOrg();
 });
 
-// Inventory scanner
+// Inventory scanner (manual only: Assets single capture + passive Hover-Watch)
+const SCANNER_HINTS = {
+    assets: "Open mobiGlas Assets (left list visible) and click Scan Assets for a single local-only capture.",
+    hover: "Open Local Inventory in Star Citizen and hover over each item slowly; press Stop when done."
+};
+let scannerWasRunning = false;
+let scannerPollTimer = null;
+
+function scannerEsc(v) {
+    return String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+
+function renderScannerItems(items) {
+    const list = document.getElementById("scanner-items");
+    if (!list) return;
+    if (!Array.isArray(items) || !items.length) { list.innerHTML = ""; return; }
+    list.innerHTML = items.map(i => {
+        const qty = i.quantity ?? i.count;
+        return `<li>${scannerEsc(i.name || i.item || "?")}${qty && qty !== 1 ? " × " + scannerEsc(qty) : ""}${i.location ? ` <span class="note">(${scannerEsc(i.location)})</span>` : ""}</li>`;
+    }).join("");
+}
+
+function refreshInventoryList() {
+    const form = document.getElementById("mh-inv-form");
+    if (form) form.dispatchEvent(new Event("submit", { cancelable: true }));
+}
+
+function setScannerButtons(running, mode) {
+    const assets = document.getElementById("scan-assets");
+    const hover = document.getElementById("scan-hover");
+    const stop = document.getElementById("scan-stop");
+    if (assets) assets.disabled = running;
+    if (hover) hover.disabled = running;
+    if (stop) stop.disabled = !running || mode === "assets";
+}
+
+function scheduleScannerPoll(running) {
+    clearTimeout(scannerPollTimer);
+    scannerPollTimer = setTimeout(refreshScannerStatus, running ? 800 : 2500);
+}
+
 async function refreshScannerStatus() {
     try {
         const r = await fetch("/api/scanner/status");
@@ -449,52 +489,94 @@ async function refreshScannerStatus() {
             el.style.color = "#f87171";
             return;
         }
-        el.textContent = d.active
-            ? `Running (${d.mode})`
-            : (d.status || "Idle");
-        el.style.color = d.active ? "#86efac" : "#94a3b8";
+        const running = !!(d.running ?? d.active);
+        el.textContent = running
+            ? (d.mode === "assets" ? "Scanning Assets…" : "Hover-Watch running — hover over your items")
+            : (d.status && d.status !== "idle" ? d.status : "Idle");
+        el.style.color = running ? "#86efac" : "#94a3b8";
+        const hint = document.getElementById("scanner-hint");
+        if (hint) hint.textContent = d.hint || "";
+        const count = document.getElementById("scanner-count");
+        if (count) count.textContent = String(d.items_seen ?? 0);
+        const last = document.getElementById("scanner-last");
+        if (last) last.textContent = d.last_item || "—";
+        const live = document.getElementById("scanner-live");
+        if (live) live.classList.toggle("active", running);
+        setScannerButtons(running, d.mode);
+        if (scannerWasRunning && !running) {
+            // A scan finished (e.g. Assets single capture) — show what was collected and refresh inventory.
+            renderScannerItems(d.items);
+            refreshInventoryList();
+        }
+        scannerWasRunning = running;
+        scheduleScannerPoll(running);
     } catch (e) {
         const el = document.getElementById("scanner-status");
         if (el) el.textContent = "Scanner unavailable.";
+        scheduleScannerPoll(false);
     }
 }
-setInterval(refreshScannerStatus, 2500);
 refreshScannerStatus();
 
-document.getElementById("scan-assets")?.addEventListener("click", async () => {
-    const r = await fetch("/api/scanner/start", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ mode: "assets" })
-    });
-    const d = await r.json();
-    document.getElementById("scanner-result").textContent = d.started
-        ? "Assets capture started (local only)."
-        : (d.reason || "Failed");
+async function startScanner(mode) {
+    const result = document.getElementById("scanner-result");
+    try {
+        const r = await fetch("/api/scanner/start", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ mode })
+        });
+        const d = await r.json().catch(() => ({}));
+        if (result) {
+            result.textContent = d.started
+                ? (mode === "assets" ? "Assets capture started (local only)." : "Hover-Watch started. " + SCANNER_HINTS.hover)
+                : (d.reason || d.detail || "Could not start the scanner.");
+        }
+        if (d.started) { scannerWasRunning = true; renderScannerItems([]); }
+    } catch (e) {
+        if (result) result.textContent = "Scanner request failed.";
+    }
     refreshScannerStatus();
+}
+
+// Delegated: the Inventory tab (and its scanner buttons) is created later by ship-hologram.js.
+document.addEventListener("click", (e) => {
+    const t = e.target instanceof Element ? e.target.closest("button") : null;
+    if (!t) return;
+    if (t.id === "scan-assets") startScanner("assets");
+    else if (t.id === "scan-hover") startScanner("hover");
+    else if (t.id === "scan-stop") stopScanner();
 });
 
-document.getElementById("scan-hover")?.addEventListener("click", async () => {
-    const r = await fetch("/api/scanner/start", {
-        method: "POST",
-        headers: {"Content-Type": "application/json"},
-        body: JSON.stringify({ mode: "inventory" })
-    });
-    const d = await r.json();
-    document.getElementById("scanner-result").textContent = d.started
-        ? "Hover-Watch started. Sweep the mouse across items, then Stop & Save."
-        : (d.reason || "Failed");
+async function stopScanner() {
+    const result = document.getElementById("scanner-result");
+    const stop = document.getElementById("scan-stop");
+    if (stop) stop.disabled = true;
+    if (result) result.textContent = "Stopping and saving…";
+    try {
+        const r = await fetch("/api/scanner/stop", { method: "POST" });
+        const d = await r.json().catch(() => ({}));
+        const items = Array.isArray(d.items) ? d.items : [];
+        if (result) {
+            if (d.stopped) {
+                const saved = d.saved || {};
+                result.textContent = d.finished === false
+                    ? "Still saving… the list updates when done."
+                    : `Saved ${items.length} item${items.length === 1 ? "" : "s"}` +
+                      (saved.saved_locally === false && items.length ? " (nothing new saved)" : "") +
+                      (saved.pushed_to_central ? " · shared with central hub" : "") + ".";
+            } else {
+                result.textContent = d.reason || d.detail || "Not running";
+            }
+        }
+        renderScannerItems(items);
+        scannerWasRunning = false;
+        refreshInventoryList();
+    } catch (e) {
+        if (result) result.textContent = "Scanner request failed.";
+    }
     refreshScannerStatus();
-});
-
-document.getElementById("scan-stop")?.addEventListener("click", async () => {
-    const r = await fetch("/api/scanner/stop", { method: "POST" });
-    const d = await r.json();
-    document.getElementById("scanner-result").textContent = d.stopped
-        ? "Stopping and saving…"
-        : (d.reason || "Not running");
-    refreshScannerStatus();
-});
+}
 
 async function loadDiscordSetup() {
     try {

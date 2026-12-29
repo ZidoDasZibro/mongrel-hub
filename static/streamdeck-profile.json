@@ -1,0 +1,76 @@
+{
+  "name": "Mongrel Hub",
+  "version": 1,
+  "base_url": "http://127.0.0.1",
+  "actions": [
+    {
+      "id": "refresh-telemetry",
+      "title": "Refresh Telemetry",
+      "method": "GET",
+      "path": "/api/telemetry/latest",
+      "description": "Fetch the latest Star Citizen telemetry snapshot."
+    },
+    {
+      "id": "scanner-start-hover",
+      "title": "Start Hover Scanner",
+      "method": "POST",
+      "path": "/api/scanner/start",
+      "body": {"mode": "hover"},
+      "description": "Start the passive Local Inventory hover-watch (no synthetic input)."
+    },
+    {
+      "id": "scanner-start-assets",
+      "title": "Scan Assets",
+      "method": "POST",
+      "path": "/api/scanner/start",
+      "body": {"mode": "assets"},
+      "description": "Single mobiGlas Assets capture (saved locally only)."
+    },
+    {
+      "id": "scanner-stop",
+      "title": "Stop Scanner",
+      "method": "POST",
+      "path": "/api/scanner/stop",
+      "description": "Stop the scanner, save, and return the collected items."
+    },
+    {
+      "id": "sync-blueprints",
+      "title": "Sync Blueprints",
+      "method": "POST",
+      "path": "/api/blueprint-farmer/sync",
+      "body": {},
+      "description": "Re-read Game.log and SCMDB watcher logs for blueprint and reputation progress."
+    },
+    {
+      "id": "drop-beacon",
+      "title": "Drop Beacon",
+      "method": "POST",
+      "path": "/api/beacons/create",
+      "body": {"kind": "custom", "x": 0, "y": 0, "z": 0, "label": "Stream Deck beacon", "system": "", "ttl_s": 900},
+      "description": "Create a beacon. kind: medic, fuel, backup, danger or custom."
+    },
+    {
+      "id": "list-beacons",
+      "title": "List Beacons",
+      "method": "GET",
+      "path": "/api/beacons/list",
+      "description": "List active (non-expired) beacons."
+    },
+    {
+      "id": "open-map",
+      "title": "Open Map",
+      "method": "GET",
+      "path": "/starmap",
+      "open_in_browser": true,
+      "description": "Open the Mongrel Hub starmap view."
+    },
+    {
+      "id": "open-overlay",
+      "title": "Open Overlay",
+      "method": "GET",
+      "path": "/overlay",
+      "open_in_browser": true,
+      "description": "Open the Mongrel Hub overlay view."
+    }
+  ]
+}

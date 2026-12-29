@@ -66,6 +66,7 @@ def _save(parsed, source, location=None):
         raise RuntimeError(result.get("error") or result.get("reason") or "could not save scan")
     return {
         "count": len(items),
+        "items": items,
         "source": source,
         "saved_locally": bool(result.get("saved_locally")),
         "pushed_to_central": bool(result.get("pushed_to_central")),
@@ -91,6 +92,21 @@ def _authorize(request: Request):
     raise HTTPException(403, "Scanner controls require access from the local machine or an administrator")
 
 
+HINTS = {
+    None: "Ready. Choose Scan Assets for a single mobiGlas Assets capture, or Start Hover-Watch to collect Local Inventory tooltips.",
+    "assets": "Open mobiGlas Assets (left list visible) and click Scan Assets for a single local-only capture.",
+    "hover": "Open Local Inventory in Star Citizen and hover over each item slowly; press Stop when done.",
+}
+MODE_ALIASES = {"assets": "assets", "hover": "hover", "inventory": "hover", "watch": "hover"}
+
+
+def _item_name(item):
+    if isinstance(item, dict):
+        name = item.get("name") or item.get("item")
+        return str(name) if name else None
+    return None
+
+
 class ScannerState:
     def __init__(self):
         self.active = False
@@ -99,6 +115,9 @@ class ScannerState:
         self.stop_event = threading.Event()
         self.status = "idle"
         self.last_result = None
+        self.items = []          # collected items of the current/last scan
+        self.items_seen = 0
+        self.last_item = None
         self.lock = threading.Lock()
 
     def start(self, mode: str):
@@ -111,17 +130,77 @@ class ScannerState:
             self.stop_event.clear()
             self.active = True
             self.status = f"running ({mode})"
+            self.items = []
+            self.items_seen = 0
+            self.last_item = None
+            self.last_result = None
             self.thread = threading.Thread(target=self._run, daemon=True)
             self.thread.start()
-            return {"started": True, "mode": mode}
+            return {"started": True, "mode": mode, "hint": HINTS[mode]}
 
-    def stop(self):
+    def _record(self, items):
+        """Update the live collected-items view (called from the worker thread)."""
+        items = [i for i in items if isinstance(i, dict)]
         with self.lock:
-            if not self.active:
-                return {"stopped": False, "reason": "not running"}
-            self.stop_event.set()
-            self.status = "stopping and saving"
-            return {"stopped": True, "mode": self.mode}
+            self.items = list(items)
+            self.items_seen = len(items)
+            if items:
+                self.last_item = _item_name(items[-1]) or self.last_item
+
+    def stop(self, wait: float = 5.0):
+        with self.lock:
+            was_active = self.active
+            thread = self.thread
+            mode = self.mode
+            if was_active:
+                self.stop_event.set()
+                self.status = "stopping and saving"
+        if was_active and thread is not None and thread is not threading.current_thread():
+            thread.join(timeout=wait)
+        finished = not (thread is not None and thread.is_alive())
+        with self.lock:
+            result = {
+                "stopped": was_active,
+                "mode": mode,
+                "finished": finished,
+                "items": list(self.items),
+                "count": len(self.items),
+                "items_seen": self.items_seen,
+                "last_item": self.last_item,
+                "saved": self.last_result,
+                "status": self.status,
+            }
+        if not was_active:
+            result["reason"] = "not running"
+        elif not finished:
+            result["reason"] = "still saving; poll /api/scanner/status"
+        return result
+
+    def status_payload(self):
+        with self.lock:
+            running = self.active
+            mode = self.mode if running else None
+            if running and self.stop_event.is_set():
+                hint = "Stopping and saving…"
+            elif running:
+                hint = HINTS.get(mode, HINTS[None])
+            else:
+                hint = HINTS[None]
+                if self.mode and self.status and self.status != "idle":
+                    hint = f"Last scan: {self.status}. " + hint
+            return {
+                "running": running,
+                "mode": mode,
+                "items_seen": self.items_seen,
+                "last_item": self.last_item,
+                "hint": hint,
+                "available": SCANNER_AVAILABLE,
+                "active": running,
+                "status": self.status,
+                "last": self.last_result,
+                "last_mode": self.mode,
+                "items": list(self.items),
+            }
 
     def _run(self):
         try:
@@ -132,10 +211,15 @@ class ScannerState:
                     return
                 parsed = parser.parse_assets(parser.ocr_assets(img))
                 location = mapper.clean_location(parsed.get("location")) or mapper.UNKNOWN
+                recognized = [i for i in (parsed.get("items") or []) if isinstance(i, dict)]
+                self._record(recognized)
                 self.last_result = _save(parsed, "assets", location=location)
+                saved_items = self.last_result.get("items")
+                if saved_items:
+                    self._record(saved_items)
                 count = self.last_result["count"]
                 self.status = f"assets done — {count} items (local only)" if count else "assets done — no items recognized"
-            elif self.mode in ("inventory", "hover", "watch"):
+            elif self.mode == "hover":
                 seen = {}
                 interval = 0.8 if capture.is_wayland() else 0.3
                 prev_sig = None
@@ -160,10 +244,14 @@ class ScannerState:
                                     key = parser.item_fingerprint(parsed)
                                     if key and key not in seen:
                                         seen[key] = parsed
+                                        self._record(list(seen.values()))
                         self.stop_event.wait(interval)
                 finally:
                     if seen:
                         self.last_result = _save(list(seen.values()), "local_inventory")
+                        saved_items = self.last_result.get("items")
+                        if saved_items:
+                            self._record(saved_items)
                         self.status = f"hover done — {len(seen)} items"
                     else:
                         self.status = "hover stopped — no items"
@@ -173,30 +261,30 @@ class ScannerState:
             with self.lock:
                 self.active = False
 
+
 state = ScannerState()
+
 
 @router.post("/start")
 async def start_scan(request: Request, payload: dict = Body(...)):
     _authorize(request)
-    mode = payload.get("mode", "inventory")
-    if mode not in ("assets", "inventory", "hover", "watch"):
-        raise HTTPException(400, "mode must be assets or inventory")
+    requested = str(payload.get("mode", "hover") or "hover").strip().lower()
+    mode = MODE_ALIASES.get(requested)
+    if mode is None:
+        raise HTTPException(400, "mode must be assets or hover")
     return state.start(mode)
 
+
 @router.post("/stop")
-async def stop_scan(request: Request):
+def stop_scan(request: Request):
+    # Sync endpoint: runs in the threadpool so waiting for the worker never blocks the event loop.
     _authorize(request)
     return state.stop()
 
+
 @router.get("/status")
 async def status():
-    result = {
-        "available": SCANNER_AVAILABLE,
-        "active": state.active,
-        "mode": state.mode,
-        "status": state.status,
-        "last": state.last_result,
-    }
+    result = state.status_payload()
     if not SCANNER_AVAILABLE:
         result["reason"] = f"scanner modules missing: {_import_error}"
     return result
