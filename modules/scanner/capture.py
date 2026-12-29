@@ -40,10 +40,6 @@ ASSETS_FRAC = (0.05, 0.05, 0.57, 0.90)  # left item list only (5%-62% width); ex
 INVENTORY_FRAC = (0.50, 0.00, 0.50, 1.00)
 TOOLTIP_FRAC = (0.52, 0.23, 0.19, 0.69)       # x 52%..71%, y 23%..92%
 PAGINATION_FRAC = (0.72, 0.82, 0.24, 0.10)    # x 72%..96%, y 82%..92%
-AUTO_GRID_FRAC = (0.68, 0.25, 0.28, 0.55)     # x 68%..96%, y 25%..80%
-
-# Next-page ">" button, as a fraction of the game monitor.
-NEXT_PAGE_FRAC = (0.905, 0.875)
 
 
 def configure_tesseract():

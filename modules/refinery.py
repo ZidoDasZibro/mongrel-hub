@@ -1,7 +1,7 @@
 """
 Refinery comparison fed by mining hold.
 """
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from typing import Dict, List
 import json
 import os
@@ -41,8 +41,16 @@ async def set_hold(hold: Dict = Body(...), session=Depends(require_permission("v
     save_hold(hold)
     return {"saved": True}
 
+@router.get("/status")
+async def refinery_status():
+    return {"ok": True}
+
 @router.get("/compare")
-async def compare_refineries(session=Depends(require_permission("view_inventory"))):
+async def compare_refineries(request: Request):
+    try:
+        await require_permission("view_inventory")(request)
+    except HTTPException:
+        return {"stations": [], "hold": {}, "authenticated": False}
     hold = load_hold()
     results = []
     for station, info in STATIONS.items():

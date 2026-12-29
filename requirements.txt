@@ -18,3 +18,6 @@ pynput; sys_platform == "win32"
 numpy
 DracoPy
 fast-simplification
+
+# Pairing QR codes
+qrcode[pil]

@@ -3,31 +3,68 @@
 **Modular all-in-one community hub for Mongrel Horde** (Star Citizen org).  
 **Version 1.15.0**
 
-Cross-platform (Windows + Linux) FastAPI backend, browser UI, and Flutter desktop app.  
+Cross-platform (Windows + Linux) FastAPI backend, browser UI, and Flutter app (desktop and Android).  
 Inspired by CrowsNest telemetry, VerseKit, and Spooner Systems.  
 New modules can be added without breaking existing ones.
 
 Central hub (separate service): https://github.com/ZidoDasZibro/mongrel-hub-central
 
+> **Read-only toward the game.** Mongrel Hub never reads Star Citizen's memory and never modifies game files, the Wine prefix, or `user.cfg`. Telemetry comes from the game's official telemetry interface, and Blueprint Farmer reads `Game.log` without writing to it. The optional non-combat ship actions send ordinary key presses to the focused game window, the same way a keyboard would.
+
 ---
 
 ## Features
 
-- Real SC 5.0+ telemetry (gRPC via `sc-telemetry`)
-- Mining: RS lookup, break advice, hold / refinery, blueprint tracking
-- Hotkey OCR scanner for mining (Windows + Linux)
-- Anonymous org fleet + `fleetview.json` import
-- Live map + snare calculator (local fallback when central hub is down)
+**Flight and telemetry**
+- Real SC 5.0+ telemetry (gRPC via `sc-telemetry`): ship, speed, altitude, shields, fuel, position and more
+- Live map of member positions, with a `?group=CODE` filter for OP groups, plus the snare calculator (local fallback when the central hub is down)
 - 3D starmap (`/starmap`)
+- 3D ship holograms for the full 254-ship catalog, with damage shown on the hub
+- Mode detection (`/api/mode/current`): flight, FPS (on foot), turret, mining, or unknown
+- Deck API for small displays and deck devices: `/api/deck/values` (flat speed, altitude, heading, shields, fuel, qt_progress, on_foot, in_turret, mining, ship, status) and `/api/deck/mode`
+
+**Mining and trade**
+- Mining: RS lookup, break advice, hold / refinery, blueprint tracking
+- Refinery comparison
+- Mining yield estimate (`POST /api/mining/estimate`): estimated aUEC and a per-ore breakdown from a rock composition and size in SCU, using static average prices
+- Commodity prices (`GET /api/prices/prices`): live sell prices from UEX, cached for 1 hour, falling back to static averages when UEX is unreachable
+- Hotkey OCR scanner for mining (Windows + Linux)
+
+**Inventory**
+- Manual inventory scanner: **Scan Assets** takes a single mobiGlas Assets capture (saved locally only); **Hover-Watch** collects Local Inventory item tooltips until you press Stop
+- Inventory sharing (who has what) and wanted items; Local Inventory scans are pushed to the central hub only if you opt in with `share_inventory_to_central`
+
+**Blueprint Farmer**
+- Blueprint Farmer (`/blueprints/farmer`): mission sources, unlock and reputation checks, and the smartest path to a blueprint
+- Guidance (`/api/blueprint-farmer/guidance`) for a chosen blueprint, optionally limited to one system
+
+**Org and ops**
 - Discord OAuth + role gates (member / officer / admin)
-- Inventory sharing (who has what)
-- Config UI (hub key, scanner region, webhook, overlay, voice)
+- Anonymous org fleet + `fleetview.json` import
+- Ops calendar, org ranks, op codes
+- **OP groups** with 5-character share codes (no 0/O/1/I/L): create, join, leave. Groups are stored on the central hub first, with a local backup in `data/groups.json` when central is unreachable
+- **Party beacons** (medic, fuel, backup, danger, custom): short-lived shared markers. Beacons tagged with a group are shared through the central hub; ungrouped beacons stay local
+
+**Layouts**
+- Dashboard panel layout (`/api/layout`)
+- Per-ship panel layouts (`/api/layouts/ship/{ship_name}`): get, save, or clear a custom layout for each ship (stored in `data/ship_layouts.json`)
+- `static/layout-fill.js`: `applyLayout(panels)` hides, shows and reorders panels and sets the grid so the visible panels fill the space
+
+**Ship actions**
+- Non-combat ship actions (`/api/actions`): landing gear, lights, VTOL and all doors only. No combat actions are exposed. Actions are refused when telemetry is not connected or Star Citizen is not focused. Sending keys currently works on Linux only (through `/dev/uinput`)
+
+**Devices and decks**
 - Multi-device views: `/mfd`, `/deck`, `/overlay`
 - Standalone display overlay (`overlay.py`)
-- Stream Deck / OpenDeck profile skeletons in `profiles/`
-- Blueprint Farmer: mission sources, unlock and reputation checks, and the smartest path to a blueprint
-- 3D ship holograms for the full 254-ship catalog, with damage shown on the hub
-- Flutter desktop app in `flutter-app/`
+- Pairing for a second device: `/api/pairing/url` and a PNG QR code at `/api/pairing/qr`
+- Stream Deck / OpenDeck profiles in `profiles/`, plus `static/streamdeck-profile.json` (a list of hub actions such as telemetry refresh, scanner start/stop, blueprint sync and beacons)
+- Mongrel Hub plugin for OpenDeck / Stream Deck (installed separately; not part of this repository)
+
+**Other**
+- Config UI (hub key, scanner region, webhook, overlay, voice)
+- Streamer mode
+- Updater status (`/api/updater`): reports update state; applying an update is refused while Star Citizen is running
+- Flutter app in `flutter-app/` (Linux and Windows desktop, Android)
 
 ---
 
@@ -37,10 +74,13 @@ Requires Python 3.10+.
 
 ### One-step installer (Windows)
 
-1. Right-click the downloaded ZIP file and choose **Extract All**. Extract it to a writable folder, such as a folder in your user profile.
-2. Open the extracted folder and double-click **Install Mongrel Hub.bat**.
+1. Download `mongrel-hub-v0.2.0-windows.zip` from [Releases](https://github.com/ZidoDasZibro/mongrel-hub/releases/latest), or clone this repository.
+2. Right-click the downloaded ZIP file and choose **Extract All**. Extract it to a writable folder, such as a folder in your user profile.
+3. Open the extracted folder and double-click **Install Mongrel Hub.bat**.
 
-The installer finds Python 3.10 or newer, or installs Python automatically if it is missing. It creates the virtual environment, installs all required components, and creates a **Mongrel Hub** shortcut on your Desktop (including a Desktop redirected to OneDrive).
+`Install Mongrel Hub.bat` runs `install.py`, which hands over to `setup.py`.
+
+The installer finds Python 3.10 or newer, or installs Python automatically if it is missing. It creates the virtual environment, installs all required components (from `requirements.txt`), and creates a **Mongrel Hub** shortcut on your Desktop (including a Desktop redirected to OneDrive) and in the Start menu.
 
 Windows asks for administrator permission only to allow other devices on your local network through the firewall. If you decline, Mongrel Hub still works on this computer.
 
@@ -66,7 +106,9 @@ Download `mongrel-hub-flutter-windows-x64.zip` from [Releases](https://github.co
 ### One-step installer (Linux, from git checkout)
 
 ```bash
-python install.py
+git clone https://github.com/ZidoDasZibro/mongrel-hub.git
+cd mongrel-hub
+python3 install.py
 ```
 
 This does everything:
@@ -75,6 +117,8 @@ This does everything:
 - Configures the hub to listen on port 80 (no port in the URL)
 - Opens the firewall
 - Creates a double-click launcher on your Desktop
+
+The system setup step uses `dnf`, `systemd`, `firewalld` and `setcap` (Fedora / Nobara). On other distributions, use the manual install and set up Avahi/mDNS and the firewall yourself if you want the `mongrel-hub.local` name.
 
 After that, no terminal is needed. Double-click **Mongrel Hub** on the Desktop, or just open **http://mongrel-hub.local** in any browser on the network.
 
@@ -101,6 +145,26 @@ python main.py
 ```
 
 Open **http://127.0.0.1** locally, or **http://mongrel-hub.local** from any device on the network after running the installer.
+
+### Android (Flutter app)
+
+The Flutter app in `flutter-app/` also builds for Android (`flutter build apk`). There is no Android APK on the Releases page yet, so build it from source.
+
+- Install the APK on the phone or tablet and connect it to the same Wi-Fi network as the PC running Mongrel Hub.
+- Use the PC's LAN IP address, for example `http://<PC-IP>` (or `http://<PC-IP>:8000` if the hub fell back to port 8000). Many Android devices cannot resolve `mongrel-hub.local`.
+- To change the hub address, tap the **LIVE / OFFLINE** pill in the app header and enter the URL. The choice is remembered.
+
+---
+
+## Second device / QR pairing
+
+Any phone, tablet or second PC on the same network can open the hub in a browser.
+
+- `GET /api/pairing/url` returns `{"url": "http://mongrel-hub.local", "lan_url": "http://<PC-IP>"}`.
+- `GET /api/pairing/qr` returns a PNG QR code for `http://mongrel-hub.local`. Add `?lan=true` to encode the LAN IP address instead, which is the better choice for Android devices.
+- QR codes need the `qrcode` and Pillow packages (`qrcode[pil]` in `requirements.txt`). If they are missing, `/api/pairing/qr` returns 501 with an install hint.
+
+Scan the QR code with the device camera, or type the URL into its browser.
 
 ---
 
@@ -185,7 +249,7 @@ Optional — the browser `/overlay` view is available either way.
 
 ## Connecting to the Central Hub
 
-The central hub is a separate service that stores shared inventory, telemetry, wanted items, ops, and snare lanes.  
+The central hub is a separate service that stores shared inventory, telemetry, wanted items, ops, snare lanes, OP groups and group beacons.  
 Hosted at: https://mongrel-hub-central.fly.dev  
 Repo: https://github.com/ZidoDasZibro/mongrel-hub-central
 
@@ -198,10 +262,13 @@ The client already points at the hosted hub. No manual URL entry is needed.
 - Wanted items
 - Ops calendar
 - Snare / interdiction lanes
+- OP groups (5-character codes) shared between all clients
+- Group beacons, and telemetry filtered by group
 
 ### Configure the client
 
 The central hub URL is built in (`https://mongrel-hub-central.fly.dev`).  
+To use a different central hub, set `central_hub` in the client preferences (`data/user_prefs.json`, editable in the Config tab under Connection) or set the `MONGREL_CENTRAL_HUB` environment variable before starting the hub. The preference takes priority over the environment variable.  
 If the hub was started with `MONGREL_HUB_KEY`, set the matching key in the Config tab under Connection.
 
 ### Fallback
@@ -210,6 +277,7 @@ If the hub is unreachable, the client keeps working with local data:
 - Live map shows your own position
 - Local snare lanes still calculate
 - Inventory and fleet stay local
+- OP groups and group beacons use the local backup (`data/groups.json`, `data/beacons.json`)
 
 ### Hosting the hub (summary)
 
@@ -242,7 +310,7 @@ The server binds to all network interfaces on port 80, or port 8000 if port 80 i
 - Blueprint Farmer: `http://<host-ip>:8000/blueprints/farmer`
 - Overlay: `http://<host-ip>:8000/overlay`
 
-Telemetry polling for custom devices: `/api/telemetry/latest`
+Telemetry polling for custom devices: `/api/telemetry/latest` or `/api/deck/values`
 
 ---
 
@@ -250,6 +318,7 @@ Telemetry polling for custom devices: `/api/telemetry/latest`
 
 - `profiles/streamdeck-mongrel-hub.json` — Windows Stream Deck
 - `profiles/opendeck-mongrel-hub.json` — Linux OpenDeck
+- `static/streamdeck-profile.json` — hub action list (telemetry, scanner, blueprints, beacons, map, overlay)
 
 Import in the respective app.
 
@@ -264,6 +333,8 @@ Import in the respective app.
 | `MONGREL_HUB_KEY` | Optional hub write key |
 | `MONGREL_MEMBER_ID` / `MONGREL_MEMBER_NAME` | Local identity |
 | `MONGREL_DATA` | Data directory (default `data/`) |
+| `MONGREL_PORT` | Port to listen on (default 80) |
+| `UEX_TOKEN` | Optional UEX API token for price lookups |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | Discord OAuth |
 | `MONGREL_RELOAD` | `1` to enable uvicorn reload |
 
@@ -280,7 +351,7 @@ Import in the respective app.
 
 ## What's new in release v0.2.0
 
-This GitHub release packages the current client (application version 1.15.0) together with the Flutter desktop app.
+This GitHub release packages the client (application version 1.15.0) together with the Flutter desktop app.
 
 - **Blueprint Farmer** (`/blueprints/farmer`): choose a blueprint, see which missions award it, whether those missions are unlocked or still need reputation, and the smartest path there, including estimated runs and alternative routes. Ownership and faction reputation can be edited in the page. Mission history and the live session tracker follow `Game.log`. Blueprint data comes from the public SCMDB mirror and is cached locally on first use.
 - **254-ship 3D holograms**: the flight hologram matches the ship you are in, including variants such as the A1 Spirit, and shows damage on the hub. The catalog, aliases, and simplified meshes are downloaded into `data/ship-models/` when needed. That cache is not stored in git. To fill it ahead of time:

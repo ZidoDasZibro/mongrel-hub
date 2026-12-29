@@ -370,7 +370,7 @@
   inventoryTab.type="button";inventoryTab.dataset.tab="inventory";inventoryTab.textContent="Inventory";
   $("tabs").append(inventoryTab);
   const inventory=document.createElement("section");inventory.id="inventory";inventory.className="tab";
-  inventory.innerHTML='<div class="panels"><div class="panel large"><h3>Organization Inventory</h3><form id="mh-inv-form" class="mh-search"><input id="mh-inv-query" type="search" placeholder="Search inventory…" aria-label="Search inventory"><button type="submit">Search</button></form><div id="mh-inventory">Open this tab to load inventory.</div></div><div class="panel"><h3>Scanner</h3><div id="mh-scanner">—</div><div class="mh-links"><button type="button" id="mh-open-scanner">Open scanner controls</button></div></div></div>';
+  inventory.innerHTML='<div class="panels"><div class="panel large"><h3>Organization Inventory</h3><form id="mh-inv-form" class="mh-search"><input id="mh-inv-query" type="search" placeholder="Search inventory…" aria-label="Search inventory"><button type="submit">Search</button></form><div id="mh-inventory">Open this tab to load inventory.</div></div><div class="panel" id="scanner-panel"><h3>Inventory Scanner</h3><p class="note" id="scanner-status">Checking…</p><p class="note" id="scanner-hint"></p><div class="scanner-buttons" style="display:flex;gap:0.6rem;flex-wrap:wrap;margin:0.75rem 0"><button type="button" id="scan-assets" class="scanner-big">Scan Assets</button><button type="button" id="scan-hover" class="scanner-big">Start Hover-Watch</button><button type="button" id="scan-stop" class="scanner-big scanner-stop">Stop &amp; Save</button></div><div id="scanner-live" class="scanner-live"><div><span class="muted">Items seen</span> <strong id="scanner-count">0</strong></div><div><span class="muted">Last item</span> <strong id="scanner-last">—</strong></div></div><div class="scanner-instructions small" style="margin-top:0.6rem"><p class="note"><strong>Assets:</strong> Open mobiGlas → Assets with the left item list visible, then click <em>Scan Assets</em>. One capture, saved locally only.</p><p class="note"><strong>Hover-Watch:</strong> Click <em>Start Hover-Watch</em>, open Local Inventory in Star Citizen and hover over each item slowly. Nothing is clicked or moved for you. Click <em>Stop &amp; Save</em> when done.</p></div><p class="note">Assets scans stay local. Local inventory scans push to the central hub only if you opt in.</p><div id="scanner-result" class="note"></div><ul id="scanner-items" class="scanner-items"></ul></div></div>';
   document.querySelector("main").append(inventory);
   function activate(tab) {
     const target=$(tab);
@@ -380,7 +380,6 @@
     syncTab();
   }
   inventoryTab.addEventListener("click",()=>activate("inventory"));
-  $("mh-open-scanner").addEventListener("click",()=>{activate("config");$("scanner-status")?.scrollIntoView({block:"center"});});
 
   // Move a single renderer between views to avoid duplicate animation loops.
   const fleetSlot=document.createElement("div");fleetSlot.className="mh-holo-slot";fleet.prepend(fleetSlot);

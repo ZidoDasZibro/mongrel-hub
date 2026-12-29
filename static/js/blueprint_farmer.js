@@ -96,6 +96,7 @@ async function loadPlan(){
     const p=await api("/plan?"+params);
     if(seq!==state.planSeq)return;
     state.plan=p;renderPlan();error(null);
+    loadGuidance();
   }catch(e){if(seq===state.planSeq)error(e);}
 }
 
@@ -178,6 +179,7 @@ function renderPlan(){
     h+=renderSteps(r.steps);
   }
   h+='</div>';
+  h+='<div id="guidance"></div>';
   if(p.reputation.length)h+='<div class="panel"><h2>Your reputation for these missions</h2><p class="small muted">Editable profile. Inferred values are minimum ranks derived from your mission history.</p><div class="rep-grid">'+p.reputation.map(repControl).join("")+'</div></div>';
   if(p.alternative_routes.length)h+='<div class="panel"><h2>Alternative routes</h2>'+p.alternative_routes.map(a=>'<details><summary>'+esc(a.title)+" &nbsp; "+badge(a)+(a.estimated_total_runs!==null?" · ~"+num(a.estimated_total_runs)+" total runs":"")+'</summary>'+renderSteps(a.steps)+'</details>').join("")+'</div>';
   h+='<div class="panel"><h2>All mission sources ('+p.sources.length+')</h2>';
@@ -191,6 +193,32 @@ function renderPlan(){
   }
   h+='<div class="small muted">'+p.notes.map(n=>'<p>'+esc(n)+'</p>').join("")+'</div>';
   $("plan").innerHTML=h;
+}
+
+function renderGuidance(g){
+  const el=$("guidance");if(!el)return;
+  if(!g){el.innerHTML="";return;}
+  const insufficient=!g.eligible;
+  if(!insufficient){el.innerHTML="";return;}
+  const req=g.required_rank||(g.status==="UNAVAILABLE"||g.status==="NO_SOURCES"?"—":"None");
+  let h='<div class="panel guidance"><div class="titlebar"><div><div class="eyebrow">Reputation guidance</div><h2 style="margin-top:5px">'+
+    (g.status==="UNKNOWN_REP"?"Confirm your faction rank to unlock this blueprint":g.status==="REP_NEEDED"?"Your rank is too low for the recommended mission":"No available mission route")+'</h2></div>'+
+    '<button class="primary" data-sync-logs>Sync from logs</button></div>';
+  h+='<div class="ranks"><div class="metric"><b>'+esc(g.current_rank||"Unknown")+'</b><span>Current rank'+(g.track_label?" · "+esc(g.track_label):"")+(g.rank_source&&g.rank_source!=="unknown"?" ("+esc(g.rank_source)+")":"")+'</span></div><span class="muted">→</span><div class="metric"><b>'+esc(req)+'</b><span>Required rank'+(g.mission?" · "+esc(g.mission.title):"")+'</span></div></div>';
+  h+='<ol class="guidance-steps">'+(g.steps||[]).map(s=>'<li>'+esc(s)+'</li>').join("")+'</ol>';
+  h+='</div>';
+  el.innerHTML=h;
+}
+async function loadGuidance(){
+  const id=state.selected;if(!id)return;
+  const seq=state.planSeq;
+  try{
+    const params=new URLSearchParams({blueprint:id});
+    if(state.system)params.set("system",state.system);
+    const g=await api("/guidance?"+params);
+    if(seq!==state.planSeq||state.selected!==id)return;
+    state.guidance=g;renderGuidance(g);
+  }catch(e){const el=$("guidance");if(el)el.innerHTML="";console.warn(e);}
 }
 
 function renderSession(d){
@@ -315,9 +343,13 @@ $("search").addEventListener("keydown",e=>{
 $("prev").addEventListener("click",()=>{state.offset=Math.max(0,state.offset-state.limit);loadCatalog().catch(error);});
 $("next").addEventListener("click",()=>{state.offset+=state.limit;loadCatalog().catch(error);});
 $("repSearch").addEventListener("input",renderReputation);
+async function syncFromLogs(b){
+  if(b)b.disabled=true;
+  try{renderSession(await api("/sync",{}));await changed();toast("Logs synchronized — reputation and guidance refreshed");}catch(e){error(e);}finally{if(b)b.disabled=false;}
+}
+document.addEventListener("click",e=>{const t=e.target.closest?.("[data-sync-logs]");if(t)syncFromLogs(t);});
 $("sync").addEventListener("click",async()=>{
-  const b=$("sync");b.disabled=true;
-  try{renderSession(await api("/sync",{}));await changed();toast("Game logs synchronized");}catch(e){error(e);}finally{b.disabled=false;}
+  await syncFromLogs($("sync"));
 });
 $("refresh").addEventListener("click",async()=>{
   const b=$("refresh");b.disabled=true;b.textContent="Refreshing…";
