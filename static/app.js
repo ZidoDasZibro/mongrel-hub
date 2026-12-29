@@ -404,13 +404,6 @@ document.getElementById("vmfd-import-url")?.addEventListener("click", async () =
 });
 
 // Mining
-fetch("/api/mining/targets").then(r => r.json()).then(d => {
-    const miningTargets = document.getElementById("mining-targets");
-    if (!miningTargets) return;
-    miningTargets.innerHTML = d.targets
-        .map(t => `<div class="stat"><span>${t.ore}</span><strong>${t.value}</strong></div><div class="note">${t.note}</div>`)
-        .join("");
-});
 fetch("/api/mining/blueprints").then(r => r.json()).then(d => {
     const el = document.getElementById("blueprints");
     if (d.tracked && d.tracked.length) {
@@ -491,6 +484,13 @@ fetch("/api/map/lanes").then(r=>r.json()).then(d => {
 });
 
 // Org
+let orgOpsError = "";
+let protectedOpsError = "";
+function sharedOpsError() {
+    const login = "Log in with Discord to see this";
+    if (orgOpsError === login || protectedOpsError === login) return login;
+    return orgOpsError || protectedOpsError || "";
+}
 async function loadOrg() {
     const me = await fetch("/api/org/me").then(r => r.json()).catch(() => ({authenticated: false}));
     const statusEl = document.getElementById("org-status");
@@ -503,12 +503,29 @@ async function loadOrg() {
         permEl.textContent = "";
     }
 
-    const ops = await fetch("/api/org/ops").then(r => r.json()).catch(() => ({upcoming: []}));
+    let ops = {};
+    orgOpsError = "";
+    try {
+        const r = await fetch("/api/org/ops");
+        if (r.status === 401) {
+            orgOpsError = "Log in with Discord to see this";
+        } else if (!r.ok) {
+            orgOpsError = `Could not load ops (HTTP ${r.status}).`;
+        } else {
+            ops = await r.json();
+        }
+    } catch (e) {
+        orgOpsError = "Could not load ops.";
+    }
     const opsEl = document.getElementById("ops");
-    if (ops.upcoming && ops.upcoming.length) {
+    const opsError = sharedOpsError();
+    if (!opsEl) return;
+    if (opsError) {
+        opsEl.textContent = opsError;
+    } else if (ops.upcoming && ops.upcoming.length) {
         opsEl.innerHTML = ops.upcoming.map(o => 
-            `<div class="stat"><span>${o.title || "Op"}</span><strong>${o.when || ""}</strong></div>
-             <div class="note">${o.location || ""} ${o.notes || ""}</div>`
+            `<div class="stat"><span>${escapeHtml(o.title || "Op")}</span><strong>${escapeHtml(o.when || "")}</strong></div>
+             <div class="note">${escapeHtml(o.location || "")} ${escapeHtml(o.notes || "")}</div>`
         ).join("");
     } else {
         opsEl.textContent = "No upcoming ops.";
@@ -696,43 +713,80 @@ loadDiscordSetup();
 
 // Ranks
 async function loadRanks() {
+    const el = document.getElementById("ranks-list");
     try {
         const r = await fetch("/api/ops/ranks");
+        if (r.status === 401) {
+            if (el) el.textContent = "Log in with Discord to see this";
+            return;
+        }
+        if (!r.ok) {
+            if (el) el.textContent = `Could not load ranks (HTTP ${r.status}).`;
+            return;
+        }
         const d = await r.json();
-        const el = document.getElementById("ranks-list");
         if (el) {
             el.innerHTML = (d.ranks || []).map(rk =>
-                `<div class="stat"><span>${rk.name}</span><strong>${(rk.permissions||[]).join(", ")}</strong></div>`
+                `<div class="stat"><span>${escapeHtml(rk.name)}</span><strong>${escapeHtml((rk.permissions||[]).join(", "))}</strong></div>`
             ).join("") || "No ranks";
         }
-    } catch(e) {}
+    } catch(e) {
+        if (el) el.textContent = "Could not load ranks.";
+    }
 }
 loadRanks();
 document.getElementById("ranks-form")?.addEventListener("submit", async (e) => {
     e.preventDefault();
     const name = document.getElementById("rank-name").value.trim();
     if (!name) return;
-    const r = await fetch("/api/ops/ranks");
-    const d = await r.json();
-    const ranks = d.ranks || [];
-    ranks.push({name, permissions: ["view_inventory"]});
-    await fetch("/api/ops/ranks", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(ranks)});
+    const el = document.getElementById("ranks-list");
+    try {
+        const r = await fetch("/api/ops/ranks");
+        if (!r.ok) {
+            if (el) el.textContent = r.status === 401 ? "Log in with Discord to see this" : `Could not load ranks (HTTP ${r.status}).`;
+            return;
+        }
+        const d = await r.json();
+        const ranks = d.ranks || [];
+        ranks.push({name, permissions: ["view_inventory"]});
+        const saved = await fetch("/api/ops/ranks", {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(ranks)});
+        if (!saved.ok) {
+            if (el) el.textContent = saved.status === 401 ? "Log in with Discord to see this" : `Could not save ranks (HTTP ${saved.status}).`;
+            return;
+        }
+    } catch(e) {
+        if (el) el.textContent = "Could not save ranks.";
+        return;
+    }
     loadRanks();
     document.getElementById("rank-name").value = "";
 });
 
 // Ops
 async function loadOps() {
+    const el = document.getElementById("ops");
+    protectedOpsError = "";
     try {
         const r = await fetch("/api/ops/ops");
-        const d = await r.json();
-        const el = document.getElementById("ops");
-        if (el) {
-            el.innerHTML = (d.ops || []).map(o =>
-                `<div class="stat"><span>${o.title || "Op"}</span><strong>${o.start || ""}</strong></div>`
-            ).join("") || "No upcoming ops";
+        if (r.status === 401) {
+            protectedOpsError = "Log in with Discord to see this";
+        } else if (!r.ok) {
+            protectedOpsError = `Could not load ops (HTTP ${r.status}).`;
+        } else {
+            const d = await r.json();
+            if (el) {
+                const opsError = sharedOpsError();
+                if (opsError) el.textContent = opsError;
+                else el.innerHTML = (d.ops || []).map(o =>
+                    `<div class="stat"><span>${escapeHtml(o.title || "Op")}</span><strong>${escapeHtml(o.start || "")}</strong></div>`
+                ).join("") || "No upcoming ops";
+            }
+            return;
         }
-    } catch(e) {}
+    } catch(e) {
+        protectedOpsError = "Could not load ops.";
+    }
+    if (el) el.textContent = sharedOpsError();
 }
 loadOps();
 document.getElementById("ops-form")?.addEventListener("submit", async (e) => {

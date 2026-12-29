@@ -1029,7 +1029,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } else if (err != null) {
       child = _message(
           err == 401 || err == 403 ? 'SIGN IN REQUIRED' : 'UNAVAILABLE',
-          err == 401 || err == 403
+          err == 401 && (path == '/api/org/ops' || path == '/api/ops/ops' || path == '/api/ops/ranks')
+              ? 'Log in with Discord to see this'
+          : err == 401 || err == 403
               ? 'Sign in to Mongrel Hub to view this information.'
               : 'Could not load this information.',
           icon: err == 401 || err == 403

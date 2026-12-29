@@ -187,16 +187,29 @@ async def import_panel(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
 async def import_from_url(url: str = Body(..., embed=True)) -> Dict[str, Any]:
     safe = _safe_url(url)
     try:
-        async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-            r = await client.get(safe)
-            if r.status_code != 200:
-                raise HTTPException(400, f"URL returned {r.status_code}")
-            raw = r.json()
+        # Do not follow redirects automatically so every hop can be re-checked by the SSRF guard.
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
+            current = safe
+            for hop in range(3):
+                r = await client.get(current)
+                if r.status_code in (301, 302, 303, 307, 308):
+                    loc = r.headers.get("location")
+                    if not loc:
+                        raise HTTPException(400, "Redirect with no Location")
+                    # Resolve relative redirects against the current URL
+                    from urllib.parse import urljoin
+                    next_url = urljoin(current, loc)
+                    current = _safe_url(next_url)
+                    continue
+                if r.status_code != 200:
+                    raise HTTPException(400, f"URL returned {r.status_code}")
+                raw = r.json()
+                return await import_panel(raw)
+            raise HTTPException(400, "Too many redirects")
     except HTTPException:
         raise
     except Exception as e:
         raise HTTPException(400, f"Could not fetch: {e}")
-    return await import_panel(raw)
 
 
 @router.delete("/imported/{panel_id}")
