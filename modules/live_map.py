@@ -91,12 +91,12 @@ async def live_map():
         note = "No central hub configured — local mode"
         source = "local"
 
-    if source != "hub":
-        local = _local_member()
-        if local:
-            members.append(local)
-            if not note:
-                note = "Showing local position only"
+    # Always include local if we have it and it's not already in the list
+    local = _local_member()
+    if local and not any(m.get("id") == local.get("id") for m in members):
+        members.append(local)
+        if not note and source == "hub":
+            note = "Hub + local position"
 
     snares = []
     for lane in LANES:
@@ -113,22 +113,23 @@ async def live_map():
                 "source": "local"
             })
 
+    # Jump path: prefer local member, fall back to first member with coords
     jump_path = None
-    local = next((m for m in members if m.get("source") == "local"), None)
-    if local and (local.get("x") is not None) and snares:
+    origin = local or next((m for m in members if m.get("x") is not None), None)
+    if origin and origin.get("x") is not None and snares:
         target = snares[0]["position"]
         jump_path = {
-            "from": {"x": local.get("x"), "y": local.get("y"), "z": local.get("z")},
+            "from": {"x": origin.get("x"), "y": origin.get("y"), "z": origin.get("z")},
             "to": target,
             "note": "Current position to first saved snare lane",
-            "source": "local"
+            "source": origin.get("source")
         }
-    elif local and local.get("x") is not None:
+    elif origin and origin.get("x") is not None:
         jump_path = {
-            "from": {"x": local.get("x"), "y": local.get("y"), "z": local.get("z")},
-            "to": {"x": (local.get("x") or 0) + 100000, "y": local.get("y"), "z": local.get("z")},
+            "from": {"x": origin.get("x"), "y": origin.get("y"), "z": origin.get("z")},
+            "to": {"x": (origin.get("x") or 0) + 100000, "y": origin.get("y"), "z": origin.get("z")},
             "note": "Forward vector (no snare lane saved)",
-            "source": "local"
+            "source": origin.get("source")
         }
 
     return {
