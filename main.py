@@ -31,10 +31,6 @@ def in_venv():
 
 def bootstrap():
     """Create venv and install deps if needed. Returns True if we should re-exec."""
-    if IS_WINDOWS:
-        import setup
-        setup.win_prepare_main()
-        return False
     if in_venv() and VENV.exists():
         return False
     print("First launch: creating virtual environment...")
@@ -43,64 +39,48 @@ def bootstrap():
     py = venv_python()
     print("Installing dependencies...")
     subprocess.check_call([str(pip), "install", "-r", str(ROOT / "requirements.txt")])
+    subprocess.check_call([str(pip), "install", "pillow", "pytesseract", "requests", "mss", "pynput"])
     print("Re-launching with venv Python...")
     os.execv(str(py), [str(py), str(ROOT / "main.py")] + sys.argv[1:])
     return True
 
 def ensure_setup():
-    """Run first-launch setup on Windows; on Linux stay non-root and print optional tips."""
-    if os.getenv("MONGREL_SKIP_SETUP", "").strip().lower() in ("1", "true", "yes"):
-        return
+    """Run elevated setup if the marker is missing."""
     if MARKER.exists():
         return
+    print("First launch: running system setup (may prompt for password)...")
+    setup = ROOT / "setup.py"
     if IS_WINDOWS:
-        import setup
-        setup.ensure_setup()
+        import ctypes
+        ctypes.windll.shell32.ShellExecuteW(
+            None, "runas", sys.executable, f'"{setup}"', None, 1
+        )
+        import time
+        for _ in range(60):
+            if MARKER.exists():
+                break
+            time.sleep(1)
     else:
-        MARKER.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            MARKER.write_text("done\n", encoding="utf-8")
-        except OSError:
-            pass
-        print("First launch (Linux): starting without root. For optional port 80 / mDNS setup run 'python3 install.py --system', or './mongrel-hub.sh --install-autostart' for login autostart.")
+        import shutil
+        if shutil.which("pkexec"):
+            subprocess.call(["pkexec", sys.executable, str(setup)])
+        else:
+            subprocess.call(["sudo", sys.executable, str(setup)])
 
 if __name__ == "__main__":
-    # Windows: report startup and import errors even when no console is attached.
-    if IS_WINDOWS:
-        try:
-            import setup as _windows_setup
-        except Exception as error:
-            import ctypes
-            ctypes.windll.user32.MessageBoxW(
-                None, "Mongrel Hub could not load setup.py. Extract the entire ZIP file and try again.\n\n" + str(error),
-                "Mongrel Hub", 0x10 | 0x10000 | 0x40000)
-            sys.exit(1)
-
-        def _windows_excepthook(kind, value, tb):
-            try:
-                raise value.with_traceback(tb)
-            except BaseException:
-                _windows_setup.win_report_exception()
-
-        sys.excepthook = _windows_excepthook
-
-    # Bootstrap venv before any heavy imports
     if bootstrap():
         sys.exit(0)
 
-    # System setup (mDNS, port 80, launcher)
     try:
-        if not IS_WINDOWS:  # Windows bootstrap already completed setup.
-            ensure_setup()
+        ensure_setup()
     except Exception as e:
         print(f"Setup check skipped: {e}")
 
-    # Now import and run the app
     from fastapi import FastAPI, Request
     from fastapi.staticfiles import StaticFiles
     from fastapi.responses import HTMLResponse
     import uvicorn
-    from modules import telemetry, fleet, map_module, mining, org, inventory, config, live_map, systems, hologram, ops, refinery, extras, scanner_router
+    from modules import telemetry, fleet, map_module, mining, org, inventory, config, live_map, systems, hologram, ops, refinery, extras, scanner_router, jumpguide, versemfd_adapter, lookup, versemfd_converter
 
     app = FastAPI(title="Mongrel Hub", version="1.15.0")
 
@@ -115,34 +95,13 @@ if __name__ == "__main__":
     app.include_router(systems.router, prefix="/api/systems", tags=["systems"])
     app.include_router(scanner_router.router, prefix="/api/scanner", tags=["scanner"])
     app.include_router(hologram.router, prefix="/hologram", tags=["hologram"])
-    from modules import ship_models
-    app.include_router(ship_models.router, prefix="/api/hologram", tags=["hologram"])
     app.include_router(ops.router, prefix="/api/ops", tags=["ops"])
     app.include_router(refinery.router, prefix="/api/refinery", tags=["refinery"])
     app.include_router(extras.router, prefix="/api/extras", tags=["extras"])
-    from modules import blueprint_farmer
-    app.include_router(blueprint_farmer.router, tags=["blueprint-farmer"])
-    from modules import beacons, layout, updater
-    app.include_router(beacons.router, prefix="/api/beacons", tags=["beacons"])
-    from modules import starter_layouts, sessions, mining_advice
-    app.include_router(starter_layouts.router, prefix="/api/layout", tags=["layout"])
-    app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
-    app.include_router(mining_advice.router, prefix="/api/mining", tags=["mining"])
-    app.include_router(layout.router, prefix="/api/layout", tags=["layout"])
-    app.include_router(updater.router, prefix="/api/updater", tags=["updater"])
-    from modules import groups, mode_switch
-    app.include_router(groups.router, prefix="/api/groups", tags=["groups"])
-    app.include_router(mode_switch.router, prefix="/api/mode", tags=["mode"])
-    from modules import ship_layouts, deck_api
-    app.include_router(ship_layouts.router, prefix="/api/layouts", tags=["layouts"])
-    app.include_router(deck_api.router, prefix="/api/deck", tags=["deck"])
-    from modules import mining_yield, prices, actions, pairing
-    app.include_router(mining_yield.router, prefix="/api/mining", tags=["mining"])
-    app.include_router(prices.router, prefix="/api/prices", tags=["prices"])
-    app.include_router(actions.router, prefix="/api/actions", tags=["actions"])
-    app.include_router(pairing.router, prefix="/api/pairing", tags=["pairing"])
-    from modules import jumpguide
     app.include_router(jumpguide.router, prefix="/api/jumpguide", tags=["jumpguide"])
+    app.include_router(versemfd_adapter.router, prefix="/api/versemfd", tags=["versemfd"])
+    app.include_router(versemfd_converter.router, prefix="/api/versemfd-convert", tags=["versemfd-convert"])
+    app.include_router(lookup.router, prefix="/api/lookup", tags=["lookup"])
 
     app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -171,17 +130,13 @@ if __name__ == "__main__":
         with open("static/overlay.html", encoding="utf-8") as f:
             return f.read()
 
-    @app.get("/api/health")
-    async def health():
-        return {"ok": True, "version": app.version}
-
     @app.get("/api/status")
     async def status(request: Request):
         host = request.client.host if request.client else "unknown"
         return {
             "app": "Mongrel Hub",
             "version": "1.15.0",
-            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "deck-layout", "mining-yield", "prices", "actions", "pairing", "starter-layouts", "sessions", "mining-advice", "jumpguide"],
+            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ops", "refinery", "extras"],
             "discord_server": "1246275219866517615",
             "platform": "cross-platform (Windows + Linux)",
             "lan_accessible": True,
@@ -190,78 +145,26 @@ if __name__ == "__main__":
         }
 
     import argparse
-    import socket as _socket
-
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=int(os.getenv("MONGREL_PORT", "80")))
-    parser.add_argument("--skip-setup", action="store_true", help="Skip first-launch setup checks")
     args = parser.parse_args()
     reload = os.getenv("MONGREL_RELOAD", "0") == "1"
 
-    def _detect_lan_ip():
-        s = _socket.socket(_socket.AF_INET, _socket.SOCK_DGRAM)
-        try:
-            s.connect(("192.0.2.1", 80))
-            return s.getsockname()[0]
-        except OSError:
-            return None
-        finally:
-            s.close()
-
-    def _probe_bind(port):
-        """Return (ok, error_or_None). Pre-check because uvicorn exits instead of raising OSError."""
-        s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
-        try:
-            s.setsockopt(_socket.SOL_SOCKET, _socket.SO_REUSEADDR, 1)
-            s.bind(("0.0.0.0", port))
-            return True, None
-        except OSError as err:
-            return False, err
-        finally:
-            s.close()
-
-    def _pick_linux_port(requested):
-        candidates = [requested] + [p for p in range(8000, 8006) if p != requested]
-        first_err = None
-        for idx, port in enumerate(candidates):
-            ok, err = _probe_bind(port)
-            if ok:
-                if idx > 0:
-                    if isinstance(first_err, PermissionError) or getattr(first_err, "errno", None) == 13:
-                        real_py = Path(sys.executable).resolve()
-                        print(f"Port {requested} requires elevated privileges. Using port {port} instead.")
-                        print(f"  To allow port 80 without root, run once: sudo setcap cap_net_bind_service=+ep {real_py}")
-                    else:
-                        print(f"Port {requested} is unavailable ({first_err}). Using port {port} instead.")
-                return port
-            if idx == 0:
-                first_err = err
-        print(f"Failed to bind any port ({candidates}): {first_err}")
-        sys.exit(1)
-
     def start(port):
-        if IS_WINDOWS:
-            # Bind before serving: uvicorn itself exits on bind errors instead of raising OSError.
-            try:
-                _windows_setup.win_serve(app, port, reload=reload)
-            except KeyboardInterrupt:
-                pass
-            except SystemExit as e:
-                if e.code not in (None, 0):
-                    _windows_setup.win_fail(f"Mongrel Hub stopped unexpectedly (exit code {e.code}).")
-                raise
-            except Exception:
-                _windows_setup.win_report_exception()
-                sys.exit(1)
-            return
-        actual_port = _pick_linux_port(port)
-        suffix = "" if actual_port == 80 else f":{actual_port}"
-        lan_ip = _detect_lan_ip()
-        print(f"Mongrel Hub starting on http://0.0.0.0:{actual_port}")
-        print(f"  Local URL:      http://127.0.0.1{suffix}")
-        if lan_ip:
-            print(f"  LAN URL:        http://{lan_ip}{suffix}  (recommended for Android/tablet)")
-        print(f"  mDNS URL:       http://mongrel-hub.local{suffix}")
-        uvicorn.run(app, host="0.0.0.0", port=actual_port, reload=reload, timeout_graceful_shutdown=5)
+        print(f"Mongrel Hub starting on http://0.0.0.0:{port}")
+        lan = f"http://mongrel-hub.local{'' if port == 80 else ':' + str(port)}"
+        print(f"LAN URL (mDNS): {lan}")
+        uvicorn.run(app, host="0.0.0.0", port=port, reload=reload)
 
-    start(args.port)
+    try:
+        start(args.port)
+    except PermissionError:
+        print(f"Port {args.port} requires elevated privileges. Falling back to 8000.")
+        start(8000)
+    except OSError as e:
+        if "Address already in use" in str(e) or getattr(e, "errno", None) == 98:
+            print(f"Port {args.port} in use. Falling back to 8000.")
+            start(8000)
+        else:
+            print(f"Failed to start: {e}")
+            sys.exit(1)
