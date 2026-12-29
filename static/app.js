@@ -305,6 +305,104 @@ document.getElementById("import-form").addEventListener("submit", async (e) => {
     loadFleet();
 });
 
+// VerseMFD import
+function escapeHtml(s) {
+    if (s == null) return "";
+    return String(s)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
+async function loadVmfdList() {
+    const el = document.getElementById("vmfd-list");
+    if (!el) return;
+    try {
+        const r = await fetch("/api/versemfd-convert/imported");
+        if (!r.ok) { el.textContent = "Could not load imported panels."; return; }
+        const d = await r.json();
+        const panels = d.panels || [];
+        if (!panels.length) {
+            el.innerHTML = '<div class="note">No imported panels yet.</div>';
+            return;
+        }
+        el.innerHTML = panels.map(p => {
+            const title = escapeHtml(p.title || p.id);
+            const id = escapeHtml(p.id);
+            const tiles = (p.tiles || []).length;
+            return `
+            <div class="stat" style="margin:0.25rem 0">
+                <span>${title}</span>
+                <span class="note">${tiles} tiles</span>
+                <button type="button" data-vmfd-del="${id}" style="margin-left:0.5rem">Remove</button>
+            </div>`;
+        }).join("");
+        el.querySelectorAll("[data-vmfd-del]").forEach(btn => {
+            btn.addEventListener("click", async () => {
+                const id = btn.dataset.vmfdDel;
+                await fetch(`/api/versemfd-convert/imported/${encodeURIComponent(id)}`, { method: "DELETE" });
+                loadVmfdList();
+            });
+        });
+    } catch (e) {
+        el.textContent = "Could not load imported panels.";
+    }
+}
+loadVmfdList();
+
+document.getElementById("vmfd-import")?.addEventListener("click", async () => {
+    const raw = document.getElementById("vmfd-json")?.value.trim();
+    const result = document.getElementById("vmfd-result");
+    if (!result) return;
+    if (!raw) { result.textContent = "Paste JSON first."; return; }
+    try {
+        const payload = JSON.parse(raw);
+        const r = await fetch("/api/versemfd-convert/import", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(payload)
+        });
+        if (!r.ok) {
+            let detail = "Failed";
+            try { const err = await r.json(); detail = err.detail || detail; } catch {}
+            result.textContent = detail;
+            return;
+        }
+        const d = await r.json();
+        result.textContent = d.ok ? `Imported ${d.count} panel(s).` : (d.detail || "Failed");
+        if (d.ok) loadVmfdList();
+    } catch (e) {
+        result.textContent = "Invalid JSON.";
+    }
+});
+
+document.getElementById("vmfd-import-url")?.addEventListener("click", async () => {
+    const url = document.getElementById("vmfd-url")?.value.trim();
+    const result = document.getElementById("vmfd-result");
+    if (!result) return;
+    if (!url) { result.textContent = "Enter a URL."; return; }
+    try {
+        const r = await fetch("/api/versemfd-convert/import-url", {
+            method: "POST",
+            headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({ url })
+        });
+        if (!r.ok) {
+            let detail = "Failed";
+            try { const err = await r.json(); detail = err.detail || detail; } catch {}
+            result.textContent = detail;
+            return;
+        }
+        const d = await r.json();
+        result.textContent = d.ok ? `Imported ${d.count} panel(s) from URL.` : (d.detail || "Failed");
+        if (d.ok) loadVmfdList();
+    } catch (e) {
+        result.textContent = "Could not import from URL.";
+    }
+});
+
 // Mining
 fetch("/api/mining/targets").then(r => r.json()).then(d => {
     const miningTargets = document.getElementById("mining-targets");
