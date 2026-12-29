@@ -124,6 +124,10 @@ if __name__ == "__main__":
     app.include_router(blueprint_farmer.router, tags=["blueprint-farmer"])
     from modules import beacons, layout, updater
     app.include_router(beacons.router, prefix="/api/beacons", tags=["beacons"])
+    from modules import starter_layouts, sessions, mining_advice
+    app.include_router(starter_layouts.router, prefix="/api/layout", tags=["layout"])
+    app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
+    app.include_router(mining_advice.router, prefix="/api/mining", tags=["mining"])
     app.include_router(layout.router, prefix="/api/layout", tags=["layout"])
     app.include_router(updater.router, prefix="/api/updater", tags=["updater"])
     from modules import groups, mode_switch
@@ -165,13 +169,17 @@ if __name__ == "__main__":
         with open("static/overlay.html", encoding="utf-8") as f:
             return f.read()
 
+    @app.get("/api/health")
+    async def health():
+        return {"ok": True, "version": app.version}
+
     @app.get("/api/status")
     async def status(request: Request):
         host = request.client.host if request.client else "unknown"
         return {
             "app": "Mongrel Hub",
             "version": "1.15.0",
-            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "mining-yield", "prices", "actions", "pairing"],
+            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "mining-yield", "prices", "actions", "pairing", "starter-layouts", "sessions", "mining-advice"],
             "discord_server": "1246275219866517615",
             "platform": "cross-platform (Windows + Linux)",
             "lan_accessible": True,
@@ -203,11 +211,7 @@ if __name__ == "__main__":
         print(f"Mongrel Hub starting on http://0.0.0.0:{port}")
         lan = f"http://mongrel-hub.local{'' if port == 80 else ':' + str(port)}"
         print(f"LAN URL (mDNS): {lan}")
-<<<<<<< HEAD
-        uvicorn.run(app, host="0.0.0.0", port=port, reload=reload)
-=======
         uvicorn.run(app, host="0.0.0.0", port=port, reload=reload, timeout_graceful_shutdown=5)
->>>>>>> 89819d705d57d5ad03f8c48b7f554deb4633fb53
 
     try:
         start(args.port)

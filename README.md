@@ -21,12 +21,15 @@ Central hub (separate service): https://github.com/ZidoDasZibro/mongrel-hub-cent
 - 3D starmap (`/starmap`)
 - 3D ship holograms for the full 254-ship catalog, with damage shown on the hub
 - Mode detection (`/api/mode/current`): flight, FPS (on foot), turret, mining, or unknown
+- Terrain warnings helper (`static/terrain-warnings.js`): `checkTerrain(telemetry)` returns `pull_up` and low-altitude terrain warnings, and calls `window.pushWarning` / `window.clearWarning` if they exist. The script is available but not loaded by the dashboard yet
+- Session recording: `POST /api/sessions/event` records an event (`type`, `detail`, `ship`) to `data/sessions.json` (last 500 events); `GET /api/sessions/recent?n=50` returns the latest events
 - Deck API for small displays and deck devices: `/api/deck/values` (flat speed, altitude, heading, shields, fuel, qt_progress, on_foot, in_turret, mining, ship, status) and `/api/deck/mode`
 
 **Mining and trade**
 - Mining: RS lookup, break advice, hold / refinery, blueprint tracking
 - Refinery comparison
 - Mining yield estimate (`POST /api/mining/estimate`): estimated aUEC and a per-ore breakdown from a rock composition and size in SCU, using static average prices
+- Mining laser advice (`POST /api/mining/advice`): estimates `can_crack`, `power_percent` and `needed_power` from the rock composition, laser power and laser type. The values are heuristic estimates
 - Commodity prices (`GET /api/prices/prices`): live sell prices from UEX, cached for 1 hour, falling back to static averages when UEX is unreachable
 - Hotkey OCR scanner for mining (Windows + Linux)
 
@@ -43,11 +46,12 @@ Central hub (separate service): https://github.com/ZidoDasZibro/mongrel-hub-cent
 - Anonymous org fleet + `fleetview.json` import
 - Ops calendar, org ranks, op codes
 - **OP groups** with 5-character share codes (no 0/O/1/I/L): create, join, leave. Groups are stored on the central hub first, with a local backup in `data/groups.json` when central is unreachable
-- **Party beacons** (medic, fuel, backup, danger, custom): short-lived shared markers. Beacons tagged with a group are shared through the central hub; ungrouped beacons stay local
+- **Party beacons** (medic, fuel, backup, danger, custom): short-lived shared markers. Beacons tagged with a group are shared through the central hub, with a local fallback when central is unreachable; ungrouped beacons stay local (`GET /api/beacons/list`)
 
 **Layouts**
 - Dashboard panel layout (`/api/layout`)
 - Per-ship panel layouts (`/api/layouts/ship/{ship_name}`): get, save, or clear a custom layout for each ship (stored in `data/ship_layouts.json`)
+- Starter layouts for each ship (`GET /api/layout/starter?ship=`) with a fixed core order; see [Starter layouts](#starter-layouts)
 - `static/layout-fill.js`: `applyLayout(panels)` hides, shows and reorders panels and sets the grid so the visible panels fill the space
 
 **Ship actions**
@@ -67,6 +71,42 @@ Central hub (separate service): https://github.com/ZidoDasZibro/mongrel-hub-cent
 - Flutter app in `flutter-app/` (Linux and Windows desktop, Android)
 
 ---
+
+## Starter layouts
+
+Every ship, including the default layout, starts with the same core panels in this order:
+
+1. `flight`
+2. `shields`
+3. `weapons`
+4. `power`
+5. `warnings`
+6. `map`
+
+The core never changes order. Ship-specific panels and special buttons are appended after it:
+
+| Ship type | Appended panels |
+| --- | --- |
+| Mining (Prospector, Golem, MOLE, and others) | `mining`, `yield`, `hold` |
+| Salvage (Vulture, Reclaimer, and others) | `salvage`, `hold` |
+| Cargo (Golem OX, Prowler Utility) | `hold` |
+
+Special buttons, also appended after the core:
+
+| Ship | Special buttons |
+| --- | --- |
+| Mantis | Quantum Snare (`qed_snare`), Quantum Dampen (`qed_dampen`) |
+| Sabre Raven / Raven | EMP (`emp`) |
+| Sabre Raven EX / Raven EX | Quantum Dampen (`qed_dampen`) |
+
+These special buttons describe deck buttons only; they do not send input to the game.
+
+- `GET /api/layout/starter?ship=Prospector`: starter layout for a ship
+- `GET /api/layout/starter/core`: the fixed core only
+- `static/deck-core.js`: the same fixed order for Stream Deck / OpenDeck (keys 0-5 are the core; extras start at key 6)
+- `static/ship-specials.js`: labels for the ship-specific special buttons
+
+The two scripts are helper files and are not loaded by the dashboard or a deck profile automatically. Save a custom panel layout per ship with `/api/layouts/ship/{ship_name}`.
 
 ## Install
 
