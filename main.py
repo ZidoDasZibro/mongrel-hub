@@ -172,7 +172,8 @@ if __name__ == "__main__":
         print(f"Mongrel Hub starting on http://0.0.0.0:{port}")
         lan = f"http://mongrel-hub.local{'' if port == 80 else ':' + str(port)}"
         print(f"LAN URL (mDNS): {lan}")
-        uvicorn.run(app, host="0.0.0.0", port=port, reload=reload)
+        # 5s graceful shutdown so in-flight requests finish on both platforms
+        uvicorn.run(app, host="0.0.0.0", port=port, reload=reload, timeout_graceful_shutdown=5)
 
     try:
         start(args.port)
