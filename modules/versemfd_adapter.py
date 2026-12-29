@@ -82,19 +82,24 @@ async def versemfd_telemetry() -> Dict[str, Any]:
 async def versemfd_action(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
     """Accept an action request (button press, emote, etc.).
 
-    Maps to Mongrel Hub's existing action surface when possible.
+    Forwards known safe actions to /api/actions/{action}.
     Unknown actions are acknowledged so a converter can log them.
     """
     action = (payload.get("action") or payload.get("name") or "").lower()
     if not action:
         return {"ok": False, "reason": "no action"}
 
+    # Forward to the real actions router
     try:
-        from modules.actions import handle_action
-        result = await handle_action(action, payload)
-        return {"ok": True, "forwarded": True, "result": result}
+        from modules.actions import SAFE_ACTIONS
+        if action in SAFE_ACTIONS:
+            # Call the action endpoint logic directly
+            from modules.actions import trigger
+            result = await trigger(action)
+            return {"ok": True, "forwarded": True, "result": result}
     except Exception:
-        return {"ok": True, "forwarded": False, "action": action, "note": "acknowledged"}
+        pass
+    return {"ok": True, "forwarded": False, "action": action, "note": "acknowledged"}
 
 
 @router.get("/status")
