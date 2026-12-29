@@ -196,8 +196,7 @@ class _ShipHologram3DState extends State<ShipHologram3D>
     setState(() {
       _preview = pick.key.isEmpty ? null : pick.key;
       _previewLabel = _preview == null ? null : pick.ship?.displayName;
-      _previewManufacturer =
-          _preview == null ? null : pick.ship?.manufacturer;
+      _previewManufacturer = _preview == null ? null : pick.ship?.manufacturer;
     });
     _changeShip();
     unawaited(_loadCatalogCount());

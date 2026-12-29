@@ -74,7 +74,7 @@ void main() {
   });
 
   test('cached real ship models parse within rendering budget', () {
-    final dir = Directory(Platform.environment['MONGREL_SHIP_MODELS'] ?? '../data/ship-models');
+    final dir = Directory('/home/zibro/mongrel-hub/data/ship-models');
     if (!dir.existsSync()) return;
     for (final name in [
       'misc_razor_ex',
@@ -238,10 +238,8 @@ void main() {
           key.currentContext!.findRenderObject() as RenderRepaintBoundary;
       final image = await boundary.toImage();
       final bytes = await image.toByteData(format: ui.ImageByteFormat.png);
-      final gallery = Platform.environment['MONGREL_DAMAGE_GALLERY'];
-      if (gallery != null && gallery.isNotEmpty) {
-        await File(gallery).writeAsBytes(bytes!.buffer.asUint8List());
-      }
+      await File('/home/zibro/mongrel-holo-upgrade/damage-gallery.png')
+          .writeAsBytes(bytes!.buffer.asUint8List());
       image.dispose();
     });
     await tester.pumpWidget(const SizedBox());
@@ -254,7 +252,7 @@ class LocalModelApi extends HubApi {
   @override
   Future<Map<String, dynamic>> hologramMesh(String name) async {
     final file = File(
-        '${Platform.environment['MONGREL_SHIP_MODELS'] ?? '../data/ship-models'}/${name.toLowerCase()}.json');
+        '/home/zibro/mongrel-hub/data/ship-models/${name.toLowerCase()}.json');
     if (!file.existsSync()) return {'status': 'unavailable'};
     return jsonDecode(file.readAsStringSync()) as Map<String, dynamic>;
   }

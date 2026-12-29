@@ -6,19 +6,37 @@ import '../widgets/cockpit_panel.dart';
 import '../widgets/flight_instruments.dart';
 import '../widgets/ship_hologram_3d.dart';
 import '../services/hub_api.dart';
+import '../services/hub_settings.dart';
+import '../widgets/hub_connection_dialog.dart';
+import '../widgets/group_panel.dart';
+import '../widgets/mode_indicator.dart';
 import 'blueprint_farmer_screen.dart';
 import '../models/ship_meshes.dart';
 
 class DashboardScreen extends StatefulWidget {
   final HubApi? api;
-  const DashboardScreen({super.key, this.api});
+
+  /// Initial hub base URL (from saved settings). Ignored when [api] is given.
+  final String? hubUrl;
+
+  /// Discord session token from the login screen (null when not logged in).
+  final String? token;
+  const DashboardScreen({super.key, this.api, this.hubUrl, this.token});
 
   @override
   State<DashboardScreen> createState() => _DashboardScreenState();
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  late final HubApi api = widget.api ?? HubApi();
+  late HubApi api = _createApi();
+
+  HubApi _createApi() {
+    final created =
+        widget.api ?? HubApi(baseUrl: widget.hubUrl ?? defaultHubUrl());
+    final token = widget.token;
+    if (token != null && token.isNotEmpty) created.token = token;
+    return created;
+  }
   String mode = 'FLIGHT';
   Map<String, dynamic> telemetry = {};
   Map<String, dynamic> fleet = {};
@@ -44,6 +62,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     'ORG'
   ];
   bool _blueprintsOpened = false;
+  Timer? _manualTabTimer;
+  String? _suggestedTab;
+  String? _lastKnownGameMode;
 
   int _failures = 0;
   bool _needsRefresh = false;
@@ -83,6 +104,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void dispose() {
     _pollTimer?.cancel();
     _pollTimer = null;
+    _manualTabTimer?.cancel();
     api.close();
     super.dispose();
   }
@@ -173,6 +195,77 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
+  Future<void> _openHubConnection() async {
+    final chosen = await showHubConnectionDialog(context, api.baseUrl);
+    if (chosen == null || !mounted || chosen == api.baseUrl) return;
+    await _switchHub(chosen);
+  }
+
+  /// Points the dashboard, hologram and Blueprint Farmer at a new hub URL.
+  Future<void> _switchHub(String url) async {
+    final previous = api;
+    final ownsPrevious = widget.api == null || !identical(previous, widget.api);
+    setState(() {
+      api = HubApi(baseUrl: url, token: previous.token);
+      telemetry = {};
+      fleet = {};
+      orgFleet = {};
+      inventory = {};
+      inventoryStatus = {};
+      status = {};
+      org = {};
+      extra.clear();
+      _failures = 0;
+      loading = true;
+    });
+    // Reset detection history when pointing at another hub.
+    _lastKnownGameMode = null;
+    _suggestedTab = null;
+    if (ownsPrevious) previous.close();
+    await HubSettings.save(url);
+    if (!mounted) return;
+    await _refresh();
+    if (mounted) unawaited(_pollTelemetry());
+  }
+
+  void _selectModeManually(String selected) {
+    _manualTabTimer?.cancel();
+    _manualTabTimer = Timer(const Duration(seconds: 12), () {
+      _manualTabTimer = null;
+    });
+    if (_suggestedTab == selected) _suggestedTab = null;
+    _selectMode(selected);
+  }
+
+  void _onGameMode(String detected) {
+    if (!mounted) return;
+    const targets = {
+      'flight': 'FLIGHT',
+      'turret': 'FLIGHT',
+      'fps': 'ON FOOT',
+      'mining': 'MINING',
+    };
+    final target = targets[detected];
+    if (target == null) {
+      setState(() => _suggestedTab = null);
+      return;
+    }
+    // A brief telemetry dropout should not move the user a second time
+    // when the same gameplay mode returns.
+    final recovered = _lastKnownGameMode == detected;
+    _lastKnownGameMode = detected;
+    if (recovered && mode == target) {
+      setState(() => _suggestedTab = null);
+      return;
+    }
+    if (_manualTabTimer?.isActive == true || recovered) {
+      setState(() => _suggestedTab = mode == target ? null : target);
+      return;
+    }
+    setState(() => _suggestedTab = null);
+    if (mode != target) _selectMode(target);
+  }
+
   void _selectMode(String selected) {
     setState(() {
       mode = selected;
@@ -228,8 +321,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                       child: TickerMode(
                                         enabled: mode == 'BLUEPRINTS',
                                         child: BlueprintFarmerScreen(
-                                          key: const ValueKey(
-                                              'blueprint-farmer'),
+                                          key: ValueKey(
+                                              'blueprint-farmer|${api.baseUrl}'),
                                           api: api,
                                           active: mode == 'BLUEPRINTS',
                                         ),
@@ -272,20 +365,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Padding(
             padding: const EdgeInsets.only(right: 3),
             child: InkWell(
-              onTap: () => _selectMode(m),
+              onTap: () => _selectModeManually(m),
               child: AnimatedContainer(
+                key: ValueKey('dashboard-tab-$m'),
                 duration: const Duration(milliseconds: 150),
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
                 decoration: BoxDecoration(
                   color: mode == m
                       ? MongrelTheme.accent.withValues(alpha: .12)
-                      : Colors.transparent,
+                      : _suggestedTab == m
+                          ? MongrelTheme.statusWarn.withValues(alpha: .10)
+                          : Colors.transparent,
                   border: Border(
                       bottom: BorderSide(
                           color: mode == m
                               ? MongrelTheme.accent
-                              : Colors.transparent,
+                              : _suggestedTab == m
+                                  ? MongrelTheme.statusWarn
+                                  : Colors.transparent,
                           width: 2)),
                 ),
                 child: Text(m,
@@ -293,30 +391,52 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         size: 11,
                         color: mode == m
                             ? MongrelTheme.accent
-                            : MongrelTheme.textSecondary,
-                        weight: mode == m ? FontWeight.w700 : FontWeight.w500)),
+                            : _suggestedTab == m
+                                ? MongrelTheme.statusWarn
+                                : MongrelTheme.textSecondary,
+                        weight: mode == m || _suggestedTab == m
+                            ? FontWeight.w700
+                            : FontWeight.w500)),
               ),
             ),
           ),
       ]),
     );
     final connection = Row(mainAxisSize: MainAxisSize.min, children: [
-      Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: _telemetryLive
-                ? MongrelTheme.statusOk
-                : MongrelTheme.statusWarn,
-          )),
-      const SizedBox(width: 6),
-      Text(_telemetryLive ? 'LIVE' : 'OFFLINE',
-          style: MongrelTheme.monoStyle(
-              size: 10,
-              color: _telemetryLive
-                  ? MongrelTheme.statusOk
-                  : MongrelTheme.statusWarn)),
+      ModeIndicator(key: ObjectKey(api), api: api, onMode: _onGameMode),
+      const SizedBox(width: 4),
+      Tooltip(
+        message: 'Hub connection: ${api.baseUrl}',
+        child: InkWell(
+          key: const ValueKey('hub-connection-button'),
+          borderRadius: BorderRadius.circular(4),
+          onTap: _openHubConnection,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                  width: 6,
+                  height: 6,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: _telemetryLive
+                        ? MongrelTheme.statusOk
+                        : MongrelTheme.statusWarn,
+                  )),
+              const SizedBox(width: 6),
+              Text(_telemetryLive ? 'LIVE' : 'OFFLINE',
+                  style: MongrelTheme.monoStyle(
+                      size: 10,
+                      color: _telemetryLive
+                          ? MongrelTheme.statusOk
+                          : MongrelTheme.statusWarn)),
+              const SizedBox(width: 4),
+              const Icon(Icons.settings_ethernet,
+                  size: 14, color: MongrelTheme.textSecondary),
+            ]),
+          ),
+        ),
+      ),
       IconButton(
         tooltip: 'Refresh',
         onPressed: _refresh,
@@ -342,7 +462,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
         return Column(children: [
           Row(children: [
             Expanded(
-                child: Align(alignment: Alignment.centerLeft, child: brand)),
+                child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: brand)),
             connection
           ]),
           Align(alignment: Alignment.centerLeft, child: tabs),
@@ -486,6 +609,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           return _columns(
               c,
               [
+                _entry(GroupPanel(key: ObjectKey(api), api: api), 2, 400),
                 _entry(_orgPanel(), 2, 360),
                 _entry(_inventoryPanel(), 2, 360),
                 _entry(_orgFleetPanel(), 2, 320),

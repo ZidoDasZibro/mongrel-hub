@@ -9,14 +9,28 @@ class HubApi {
   final http.Client _client;
   bool _closed = false;
 
-  HubApi({this.baseUrl = 'http://127.0.0.1', http.Client? client})
+  /// Discord session token, sent as the X-Mongrel-Token header when set.
+  String? token;
+
+  HubApi({this.baseUrl = 'http://127.0.0.1', http.Client? client, this.token})
       : _client = client ?? http.Client();
+
+  Map<String, String>? get _authHeaders {
+    final t = token;
+    if (t == null || t.isEmpty) return null;
+    return {'X-Mongrel-Token': t};
+  }
+
+  Map<String, String> _jsonHeaders() => {
+        'Content-Type': 'application/json',
+        ...?_authHeaders,
+      };
 
   Future<Map<String, dynamic>> get(String path) async {
     if (_closed) return {'error': 'Client closed'};
     try {
       final r = await _client
-          .get(Uri.parse('$baseUrl$path'))
+          .get(Uri.parse('$baseUrl$path'), headers: _authHeaders)
           .timeout(const Duration(seconds: 4));
       if (r.statusCode == 200) {
         final data = jsonDecode(r.body);
@@ -30,12 +44,133 @@ class HubApi {
     }
   }
 
+  /// Sends a JSON POST to the configured hub. Errors match [get].
+  Future<Map<String, dynamic>> post(String path,
+      [Map<String, dynamic>? body]) async {
+    if (_closed) return {'error': 'Client closed'};
+    try {
+      final r = await _client
+          .post(Uri.parse('$baseUrl$path'),
+              headers: _jsonHeaders(),
+              body: jsonEncode(body ?? <String, dynamic>{}))
+          .timeout(const Duration(seconds: 15));
+      dynamic data;
+      try {
+        data = jsonDecode(utf8.decode(r.bodyBytes));
+      } catch (_) {
+        data = null;
+      }
+      if (r.statusCode >= 200 && r.statusCode < 300) {
+        if (data is Map<String, dynamic>) return data;
+        if (data is List) return {'items': data};
+        if (r.bodyBytes.isEmpty) return <String, dynamic>{};
+        return {'error': 'Unexpected response'};
+      }
+      final detail = data is Map ? data['detail'] : null;
+      return {
+        'error': r.statusCode,
+        if (detail is String) 'detail': detail,
+      };
+    } catch (e) {
+      return {'error': e.toString()};
+    }
+  }
+
+  /// Group and beacon reads may wait for the central hub before falling back.
+  Future<Map<String, dynamic>> _getShared(String path,
+      [Map<String, String>? query]) async {
+    if (_closed) return {'error': 'Client closed'};
+    try {
+      var uri = Uri.parse('$baseUrl$path');
+      if (query != null && query.isNotEmpty) {
+        uri = uri.replace(queryParameters: query);
+      }
+      final r = await _client
+          .get(uri, headers: _authHeaders)
+          .timeout(const Duration(seconds: 15));
+      dynamic data;
+      try {
+        data = jsonDecode(utf8.decode(r.bodyBytes));
+      } catch (_) {
+        data = null;
+      }
+      if (r.statusCode == 200) {
+        if (data is Map<String, dynamic>) return data;
+        if (data is List) return {'items': data};
+        return {'error': 'Unexpected response'};
+      }
+      final detail = data is Map ? data['detail'] : null;
+      return {
+        'error': r.statusCode,
+        if (detail is String) 'detail': detail,
+      };
+    } catch (e) {
+      return {'error': e.toString()};
+    }
+  }
+
+  Future<Map<String, dynamic>> createGroup(String name, String leader) =>
+      post('/api/groups/create', {'name': name, 'leader': leader});
+
+  Future<Map<String, dynamic>> joinGroup(String code, String member) => post(
+      '/api/groups/join',
+      {'code': code.trim().toUpperCase(), 'member': member});
+
+  Future<Map<String, dynamic>> leaveGroup(String code, String member) => post(
+      '/api/groups/leave',
+      {'code': code.trim().toUpperCase(), 'member': member});
+
+  Future<Map<String, dynamic>> groupDetails(String code) => _getShared(
+      '/api/groups/${Uri.encodeComponent(code.trim().toUpperCase())}');
+
+  Future<Map<String, dynamic>> myGroups(String member) =>
+      _getShared('/api/groups/mine/${Uri.encodeComponent(member.trim())}');
+
+  Future<Map<String, dynamic>> beacons({String system = '', String? group}) =>
+      _getShared('/api/beacons/list', {
+        if (system.trim().isNotEmpty) 'system': system.trim(),
+        if (group != null && group.trim().isNotEmpty)
+          'group': group.trim().toUpperCase(),
+      });
+
+  Future<Map<String, dynamic>> dropBeacon({
+    required String kind,
+    num x = 0,
+    num y = 0,
+    num z = 0,
+    String label = '',
+    String system = '',
+    num ttlS = 900,
+    String? member,
+    String? group,
+  }) =>
+      post('/api/beacons/create', {
+        'kind': kind,
+        'x': x,
+        'y': y,
+        'z': z,
+        'label': label,
+        'system': system,
+        'ttl_s': ttlS,
+        if (member != null && member.isNotEmpty) 'member': member,
+        if (group != null && group.trim().isNotEmpty)
+          'group': group.trim().toUpperCase(),
+      });
+
+  Future<Map<String, dynamic>> currentMode() => get('/api/mode/current');
+
+  Future<Map<String, dynamic>> layout() => get('/api/layout/');
+
+  Future<Map<String, dynamic>> saveLayout(List<String> panels) =>
+      post('/api/layout/', {'panels': panels});
+
   Future<Map<String, dynamic>> hologramMesh(String name) async {
     if (_closed) return {'status': 'unavailable', 'error': 'Client closed'};
     try {
       final encoded = Uri.encodeComponent(name);
       final r = await _client
-          .get(Uri.parse('$baseUrl/api/hologram/mesh/$encoded'))
+          .get(Uri.parse('$baseUrl/api/hologram/mesh/$encoded'),
+              headers: _authHeaders)
           .timeout(const Duration(seconds: 8));
       if (r.statusCode == 202) return {'status': 'pending'};
       if (r.statusCode == 200) {
@@ -64,7 +199,8 @@ class HubApi {
     if (_closed) return {'error': 'Client closed'};
     try {
       final r = await _client
-          .get(Uri.parse('$baseUrl/api/hologram/catalog'))
+          .get(Uri.parse('$baseUrl/api/hologram/catalog'),
+              headers: _authHeaders)
           .timeout(const Duration(seconds: 8));
       if (r.statusCode == 200) {
         final data = jsonDecode(utf8.decode(r.bodyBytes));
@@ -88,9 +224,9 @@ class HubApi {
       if (query != null) uri = uri.replace(queryParameters: query);
       final r = await (post
               ? _client.post(uri,
-                  headers: {'Content-Type': 'application/json'},
+                  headers: _jsonHeaders(),
                   body: jsonEncode(body ?? <String, dynamic>{}))
-              : _client.get(uri))
+              : _client.get(uri, headers: _authHeaders))
           .timeout(timeout);
       dynamic data;
       try {
@@ -142,6 +278,14 @@ class HubApi {
         'blueprint': blueprint,
         if (system.isNotEmpty) 'system': system,
       }));
+
+  /// Reputation guidance checklist for a blueprint (current/required rank + steps).
+  Future<Map<String, dynamic>> blueprintGuidance(String blueprint,
+          {String system = ''}) =>
+      _blueprintRequest('/guidance', query: {
+        'blueprint': blueprint,
+        if (system.isNotEmpty) 'system': system,
+      });
 
   Future<Map<String, dynamic>> blueprintMission(String id) =>
       _blueprintRequest('/missions/${Uri.encodeComponent(id)}');

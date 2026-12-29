@@ -31,6 +31,7 @@ class _BlueprintFarmerScreenState extends State<BlueprintFarmerScreen>
 
   BlueprintCatalog? catalog;
   BlueprintPlan? plan;
+  BpMap? guidance;
   BlueprintSession? session;
   List<BpMap> suggestions = [];
   List<BpMap> reputation = [];
@@ -249,12 +250,24 @@ class _BlueprintFarmerScreenState extends State<BlueprintFarmerScreen>
         plan = p;
         planLoading = false;
       });
+      unawaited(_loadGuidance(id, seq));
     } catch (e) {
       if (!mounted || seq != _planSeq) return;
       setState(() {
         planLoading = false;
         error = '$e';
       });
+    }
+  }
+
+  Future<void> _loadGuidance(String id, int seq) async {
+    try {
+      final g = await api.blueprintGuidance(id, system: system);
+      if (!mounted || seq != _planSeq || selected != id) return;
+      setState(() => guidance = g);
+    } catch (_) {
+      if (!mounted || seq != _planSeq) return;
+      setState(() => guidance = null);
     }
   }
 

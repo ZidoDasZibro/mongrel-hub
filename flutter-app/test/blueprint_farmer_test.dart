@@ -426,7 +426,7 @@ void main() {
         'Roboto': '/usr/share/fonts/google-noto/NotoSans-Regular.ttf',
         'monospace': '/usr/share/fonts/google-noto/NotoSansMono-Regular.ttf',
         'MaterialIcons':
-            '${Platform.environment['FLUTTER_ROOT'] ?? ''}/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
+            '/home/zibro/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf',
       };
       for (final e in files.entries) {
         final file = File(e.value);

@@ -278,8 +278,8 @@ extension _BlueprintDetails on _BlueprintFarmerScreenState {
             const Text(
                 'Search above or select a blueprint from the catalog. The planner uses your logged missions and the reputation ranks you set.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                    color: MongrelTheme.textSecondary, height: 1.5)),
+                style:
+                    TextStyle(color: MongrelTheme.textSecondary, height: 1.5)),
             if (selected != null && !planLoading) ...[
               const SizedBox(height: 12),
               _button('RETRY', Icons.refresh, _loadPlan),
@@ -446,6 +446,10 @@ extension _BlueprintDetails on _BlueprintFarmerScreenState {
             ],
           ),
         ),
+        if (guidance != null && guidance!['eligible'] != true) ...[
+          gap,
+          _guidanceCard(guidance!),
+        ],
         if (p.reputation.isNotEmpty) ...[
           gap,
           _panel(
@@ -1025,6 +1029,62 @@ class _ReputationCardState extends State<_ReputationCard> {
               ],
             ),
           ),
+        ],
+      ),
+    );
+  }
+}
+
+extension _BlueprintGuidance on _BlueprintFarmerScreenState {
+  /// Numbered reputation checklist from GET /api/blueprint-farmer/guidance.
+  Widget _guidanceCard(BpMap g) {
+    final steps = bpStrings(g['steps']);
+    final mission = bpMap(g['mission']);
+    final status = bpText(g['status']);
+    final trackLabel = bpText(g['track_label']);
+    final required = g['required_rank'] == null
+        ? (status == 'UNAVAILABLE' || status == 'NO_SOURCES' ? '—' : 'None')
+        : bpText(g['required_rank']);
+    final heading = status == 'UNKNOWN_REP'
+        ? 'Confirm your faction rank to unlock this blueprint'
+        : status == 'REP_NEEDED'
+            ? 'Your rank is too low for the recommended mission'
+            : 'No available mission route';
+    return _panel(
+      'Reputation guidance',
+      Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _primary(heading, size: 16),
+          const SizedBox(height: 12),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            _metric(bpText(g['current_rank'], 'Unknown'),
+                'Current rank${trackLabel.isEmpty ? '' : ' · $trackLabel'}',
+                color: MongrelTheme.statusWarn),
+            _metric(required,
+                'Required rank${mission.isEmpty ? '' : ' · ${bpText(mission['title'])}'}'),
+          ]),
+          const SizedBox(height: 12),
+          for (var i = 0; i < steps.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SizedBox(
+                    width: 24,
+                    child: Text('${i + 1}.',
+                        style: MongrelTheme.monoStyle(
+                            size: 12,
+                            color: MongrelTheme.accent,
+                            weight: FontWeight.w700)),
+                  ),
+                  Expanded(child: _line(steps[i], color: MongrelTheme.textPrimary)),
+                ],
+              ),
+            ),
+          const SizedBox(height: 6),
+          _muted('Use “Sync” after running contracts to refresh your inferred rank.'),
         ],
       ),
     );

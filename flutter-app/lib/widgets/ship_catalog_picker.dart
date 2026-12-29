@@ -21,8 +21,8 @@ class HologramCatalogShip {
     required this.cached,
     this.triangles,
     this.aliases = const [],
-  }) : _search = _normalize(
-            '$displayName $manufacturer $key ${aliases.join(' ')}');
+  }) : _search =
+            _normalize('$displayName $manufacturer $key ${aliases.join(' ')}');
 
   static String _normalize(String s) =>
       s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), ' ').trim();
@@ -101,7 +101,8 @@ HologramCatalog parseHologramCatalog(Map<String, dynamic> data) {
   final ships = <HologramCatalogShip>[];
   for (final item in raw) {
     if (item is Map) {
-      final ship = HologramCatalogShip.fromJson(Map<String, dynamic>.from(item));
+      final ship =
+          HologramCatalogShip.fromJson(Map<String, dynamic>.from(item));
       if (ship.key.isNotEmpty) ships.add(ship);
     }
   }
@@ -228,10 +229,9 @@ class _HologramCatalogDialogState extends State<HologramCatalogDialog> {
     if (event.logicalKey == LogicalKeyboardKey.arrowDown ||
         event.logicalKey == LogicalKeyboardKey.arrowUp) {
       if (visible.isEmpty) return KeyEventResult.handled;
-      final delta =
-          event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
-      setState(() =>
-          _highlight = (_highlight + delta).clamp(0, visible.length - 1));
+      final delta = event.logicalKey == LogicalKeyboardKey.arrowDown ? 1 : -1;
+      setState(
+          () => _highlight = (_highlight + delta).clamp(0, visible.length - 1));
       if (_scroll.hasClients) {
         final target = (_highlight * _rowHeight - 80)
             .clamp(0.0, _scroll.position.maxScrollExtent);
@@ -355,8 +355,7 @@ class _HologramCatalogDialogState extends State<HologramCatalogDialog> {
                     focusedBorder: OutlineInputBorder(
                         borderRadius: BorderRadius.zero,
                         borderSide: BorderSide(
-                            color:
-                                MongrelTheme.accent.withValues(alpha: .6))),
+                            color: MongrelTheme.accent.withValues(alpha: .6))),
                   ),
                   onChanged: (_) => setState(() => _highlight = 0),
                 ),
@@ -458,16 +457,14 @@ class _HologramCatalogDialogState extends State<HologramCatalogDialog> {
         child: Row(children: [
           Icon(Icons.sensors,
               size: 16,
-              color:
-                  active ? MongrelTheme.accent : MongrelTheme.textSecondary),
+              color: active ? MongrelTheme.accent : MongrelTheme.textSecondary),
           const SizedBox(width: 10),
           Expanded(
             child: Text('FOLLOW LIVE SHIP',
                 style: MongrelTheme.monoStyle(
                     size: 11,
-                    color: active
-                        ? MongrelTheme.accent
-                        : MongrelTheme.textPrimary,
+                    color:
+                        active ? MongrelTheme.accent : MongrelTheme.textPrimary,
                     spacing: 1.2)),
           ),
           if (active)
