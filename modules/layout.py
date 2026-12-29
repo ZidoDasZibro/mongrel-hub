@@ -1,14 +1,12 @@
-"""Dashboard panel layout persistence (data/panel_layout.json)."""
+"""Panel layout editor: hide, reorder, and pop-out panels per user."""
 from __future__ import annotations
 
 import json
 import os
-import tempfile
-import threading
 from pathlib import Path
-from typing import Any, Dict
+from typing import Any, Dict, List
 
-from fastapi import APIRouter, Body, HTTPException
+from fastapi import APIRouter, Body
 
 router = APIRouter()
 
@@ -17,49 +15,59 @@ DATA = Path(os.getenv("MONGREL_DATA", str(ROOT / "data")))
 if not DATA.is_absolute():
     DATA = ROOT / DATA
 LAYOUT_FILE = DATA / "panel_layout.json"
-DEFAULT_PANELS = ["hologram", "telemetry", "velocity", "fleet", "mining", "inventory", "map", "org"]
-_lock = threading.Lock()
+
+DEFAULT_PANELS = [
+    {"id": "hologram", "title": "Ship Hologram", "visible": True, "order": 0, "popout": False},
+    {"id": "telemetry", "title": "Telemetry", "visible": True, "order": 1, "popout": False},
+    {"id": "velocity", "title": "Velocity", "visible": True, "order": 2, "popout": False},
+    {"id": "fleet", "title": "Fleet", "visible": True, "order": 3, "popout": False},
+    {"id": "mining", "title": "Mining", "visible": True, "order": 4, "popout": False},
+    {"id": "inventory", "title": "Inventory", "visible": True, "order": 5, "popout": False},
+    {"id": "map", "title": "Map", "visible": True, "order": 6, "popout": False},
+    {"id": "org", "title": "Org", "visible": True, "order": 7, "popout": False},
+]
 
 
-def _read():
+def _load() -> Dict[str, Any]:
+    if not LAYOUT_FILE.exists():
+        base = {"panels": DEFAULT_PANELS}
+    else:
+        try:
+            base = json.loads(LAYOUT_FILE.read_text(encoding="utf-8"))
+        except Exception:
+            base = {"panels": DEFAULT_PANELS}
     try:
-        data = json.loads(LAYOUT_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    panels = data.get("panels") if isinstance(data, dict) else data
-    if isinstance(panels, list) and all(isinstance(p, str) for p in panels):
-        return panels
-    return None
+        from modules.versemfd_converter import _load as load_imported
+        imported = load_imported().get("panels", [])
+        existing_ids = {p.get("id") for p in base.get("panels", [])}
+        for imp in imported:
+            if imp.get("id") not in existing_ids:
+                base.setdefault("panels", []).append({
+                    "id": imp["id"],
+                    "title": imp.get("title", "Imported"),
+                    "visible": False,
+                    "order": 100,
+                    "source": "versemfd",
+                })
+    except Exception:
+        pass
+    return base
 
 
-def _write(panels: list) -> None:
-    LAYOUT_FILE.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(prefix=".panel_layout.", dir=str(LAYOUT_FILE.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump({"panels": panels}, f, ensure_ascii=False, indent=2)
-        os.replace(tmp, LAYOUT_FILE)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
+def _save(data: Dict[str, Any]) -> None:
+    DATA.mkdir(parents=True, exist_ok=True)
+    LAYOUT_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
 
 
 @router.get("/")
-def get_layout():
-    with _lock:
-        panels = _read()
-    return {"panels": panels if panels is not None else list(DEFAULT_PANELS),
-            "default": panels is None, "default_panels": list(DEFAULT_PANELS)}
+async def get_layout() -> Dict[str, Any]:
+    return _load()
 
 
 @router.post("/")
-def save_layout(payload: Dict[str, Any] = Body(...)):
+async def save_layout(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
     panels = payload.get("panels")
-    if not isinstance(panels, list) or not all(isinstance(p, str) for p in panels):
-        raise HTTPException(400, "panels must be a list of strings")
-    if len(panels) > 64:
-        raise HTTPException(400, "too many panels")
-    panels = [p.strip()[:60] for p in panels if p.strip()]
-    with _lock:
-        _write(panels)
-    return {"saved": True, "panels": panels}
+    if not isinstance(panels, list):
+        return {"ok": False, "error": "panels must be a list"}
+    _save({"panels": panels})
+    return {"ok": True, "panels": panels}
