@@ -82,6 +82,7 @@ if __name__ == "__main__":
     import uvicorn
     from modules import telemetry, fleet, map_module, mining, org, inventory, config, live_map, systems, hologram, ops, refinery, extras, scanner_router, jumpguide, versemfd_adapter, lookup, versemfd_converter
     from modules import mode_switch, deck_api, ship_layouts, starter_layouts, sessions, mining_advice, mining_yield, prices, actions, pairing, layout, updater
+    from modules import groups, beacons, blueprint_farmer, ship_models
 
     app = FastAPI(title="Mongrel Hub", version="1.15.0")
 
@@ -105,16 +106,20 @@ if __name__ == "__main__":
     app.include_router(lookup.router, prefix="/api/lookup", tags=["lookup"])
     app.include_router(mode_switch.router, prefix="/api/mode", tags=["mode"])
     app.include_router(deck_api.router, prefix="/api/deck", tags=["deck"])
-    app.include_router(ship_layouts.router, prefix="/api/ship-layouts", tags=["ship-layouts"])
-    app.include_router(starter_layouts.router, prefix="/api/starter-layouts", tags=["starter-layouts"])
+    app.include_router(ship_layouts.router, prefix="/api/layouts", tags=["ship-layouts"])
+    app.include_router(starter_layouts.router, prefix="/api/layout", tags=["starter-layouts"])
     app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
-    app.include_router(mining_advice.router, prefix="/api/mining-advice", tags=["mining-advice"])
+    app.include_router(mining_advice.router, prefix="/api/mining", tags=["mining-advice"])
     app.include_router(mining_yield.router, prefix="/api/mining-yield", tags=["mining-yield"])
     app.include_router(prices.router, prefix="/api/prices", tags=["prices"])
     app.include_router(actions.router, prefix="/api/actions", tags=["actions"])
     app.include_router(pairing.router, prefix="/api/pairing", tags=["pairing"])
-    app.include_router(layout.router, prefix="/api/layout", tags=["layout"])
+    app.include_router(layout.router, prefix="/api/panel-layout", tags=["layout"])
     app.include_router(updater.router, prefix="/api/updater", tags=["updater"])
+    app.include_router(groups.router, prefix="/api/groups", tags=["groups"])
+    app.include_router(beacons.router, prefix="/api/beacons", tags=["beacons"])
+    app.include_router(blueprint_farmer.router, tags=["blueprint-farmer"])
+    app.include_router(ship_models.router, prefix="/api/hologram", tags=["ship-models"])
 
     app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -149,7 +154,7 @@ if __name__ == "__main__":
         return {
             "app": "Mongrel Hub",
             "version": "1.15.0",
-            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ops", "refinery", "extras"],
+            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ops", "refinery", "extras", "jumpguide", "versemfd", "lookup", "mode", "deck", "layouts", "sessions", "prices", "actions", "pairing", "updater", "groups", "beacons", "blueprint-farmer", "ship-models"],
             "discord_server": "1246275219866517615",
             "platform": "cross-platform (Windows + Linux)",
             "lan_accessible": True,
