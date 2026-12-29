@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 import httpx
 import os
+import math
 
 router = APIRouter()
 
@@ -27,9 +28,21 @@ def _local_member():
             "body": loc.get("body"),
             "ship": ship.get("name"),
             "speed": ship.get("speed"),
+            "heading": ship.get("heading") or loc.get("heading"),
             "timestamp": latest_snapshot.get("timestamp"),
             "source": "local"
         }
+    except Exception:
+        return None
+
+def _distance(a, b):
+    """Simple Euclidean distance. None if either point is incomplete."""
+    try:
+        ax, ay, az = a.get("x"), a.get("y"), a.get("z")
+        bx, by, bz = b.get("x"), b.get("y"), b.get("z")
+        if None in (ax, ay, az, bx, by, bz):
+            return None
+        return math.sqrt((ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2)
     except Exception:
         return None
 
@@ -73,6 +86,7 @@ async def live_map():
                             "body": loc.get("body"),
                             "ship": ship.get("name"),
                             "speed": ship.get("speed"),
+                            "heading": ship.get("heading") or loc.get("heading"),
                             "timestamp": m.get("timestamp"),
                             "source": "hub"
                         })
@@ -91,7 +105,6 @@ async def live_map():
         note = "No central hub configured — local mode"
         source = "local"
 
-    # Always include local if we have it and it's not already in the list
     local = _local_member()
     if local and not any(m.get("id") == local.get("id") for m in members):
         members.append(local)
@@ -113,22 +126,44 @@ async def live_map():
                 "source": "local"
             })
 
-    # Jump path: prefer local member, fall back to first member with coords
+    # Jump path: nearest snare from the best origin (local preferred)
     jump_path = None
     origin = local or next((m for m in members if m.get("x") is not None), None)
     if origin and origin.get("x") is not None and snares:
-        target = snares[0]["position"]
-        jump_path = {
-            "from": {"x": origin.get("x"), "y": origin.get("y"), "z": origin.get("z")},
-            "to": target,
-            "note": "Current position to first saved snare lane",
-            "source": origin.get("source")
-        }
+        # Pick the nearest snare by distance
+        best = None
+        best_dist = None
+        for s in snares:
+            d = _distance(origin, s.get("position") or {})
+            if d is not None and (best_dist is None or d < best_dist):
+                best = s
+                best_dist = d
+        if best:
+            jump_path = {
+                "from": {"x": origin.get("x"), "y": origin.get("y"), "z": origin.get("z")},
+                "to": best["position"],
+                "name": best.get("name"),
+                "distance": best_dist,
+                "note": "Nearest saved snare lane",
+                "source": origin.get("source")
+            }
     elif origin and origin.get("x") is not None:
+        # No snare: short forward offset using heading if we have it, else a small +x
+        heading = origin.get("heading")
+        offset = 50000
+        if heading is not None:
+            try:
+                rad = math.radians(float(heading))
+                dx = math.cos(rad) * offset
+                dz = math.sin(rad) * offset
+            except Exception:
+                dx, dz = offset, 0
+        else:
+            dx, dz = offset, 0
         jump_path = {
             "from": {"x": origin.get("x"), "y": origin.get("y"), "z": origin.get("z")},
-            "to": {"x": (origin.get("x") or 0) + 100000, "y": origin.get("y"), "z": origin.get("z")},
-            "note": "Forward vector (no snare lane saved)",
+            "to": {"x": (origin.get("x") or 0) + dx, "y": origin.get("y"), "z": (origin.get("z") or 0) + dz},
+            "note": "Forward offset (no snare lane saved)",
             "source": origin.get("source")
         }
 

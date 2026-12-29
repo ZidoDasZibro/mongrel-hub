@@ -13,11 +13,14 @@ Tiles resolve against /api/versemfd/telemetry. Common keys are auto-mapped.
 """
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Body, HTTPException
@@ -29,6 +32,10 @@ DATA = Path(os.getenv("MONGREL_DATA", str(ROOT / "data")))
 if not DATA.is_absolute():
     DATA = ROOT / DATA
 IMPORTED = DATA / "imported_panels.json"
+
+# Only allow public https URLs. Blocks localhost, private ranges, and non-https.
+ALLOWED_SCHEMES = {"https"}
+BLOCKED_HOSTS = {"localhost", "127.0.0.1", "0.0.0.0", "::1"}
 
 KEY_ALIASES = {
     "speed": "ship.speed",
@@ -49,7 +56,7 @@ KEY_ALIASES = {
     "z": "location.z",
     "mode": "mode",
     "shipname": "ship.name",
-    "ship": "ship.name",
+    # "ship" alone is not aliased to ship.name so a tile asking for the ship object keeps it
 }
 
 
@@ -63,8 +70,16 @@ def _load() -> Dict[str, Any]:
 
 
 def _save(data: Dict[str, Any]) -> None:
+    """Atomic write so a crash mid-save cannot corrupt the file."""
     DATA.mkdir(parents=True, exist_ok=True)
-    IMPORTED.write_text(json.dumps(data, indent=2), encoding="utf-8")
+    fd, tmp = tempfile.mkstemp(prefix=".imported.", dir=str(DATA))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+        os.replace(tmp, IMPORTED)
+    finally:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
 
 
 def _normalize_key(raw: Optional[str]) -> Optional[str]:
@@ -88,10 +103,18 @@ def _convert_element(el: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+def _as_list(value: Any) -> List[Any]:
+    """Treat only real lists as element lists. A string is not iterated as characters."""
+    if isinstance(value, list):
+        return value
+    return []
+
+
 def _panels_from_raw(raw: Dict[str, Any]) -> List[Dict[str, Any]]:
     out: List[Dict[str, Any]] = []
-    if isinstance(raw.get("panels"), list):
-        for p in raw["panels"]:
+    panels = raw.get("panels")
+    if isinstance(panels, list):
+        for p in panels:
             if isinstance(p, dict):
                 out.append(p)
         if out:
@@ -99,18 +122,21 @@ def _panels_from_raw(raw: Dict[str, Any]) -> List[Dict[str, Any]]:
     if raw.get("elements") or raw.get("tiles") or raw.get("items") or raw.get("name") or raw.get("title"):
         out.append(raw)
         return out
-    if isinstance(raw.get("content"), list):
-        out.append({"name": raw.get("name") or "Imported", "elements": raw["content"]})
+    content = raw.get("content")
+    if isinstance(content, list):
+        out.append({"name": raw.get("name") or "Imported", "elements": content})
         return out
     return out
 
 
 def convert_panel(raw: Dict[str, Any]) -> Dict[str, Any]:
     name = raw.get("name") or raw.get("title") or "Imported Panel"
-    elements = raw.get("elements") or raw.get("tiles") or raw.get("items") or raw.get("content") or []
+    elements = _as_list(raw.get("elements") or raw.get("tiles") or raw.get("items") or raw.get("content"))
     tiles = [_convert_element(e) for e in elements if isinstance(e, dict)]
-    safe = re.sub(r"[^a-z0-9-]", "", name.lower().replace(" ", "-"))[:32]
-    panel_id = f"vmfd-{safe or 'panel'}"
+    # Include a short content hash so two panels with the same name do not overwrite each other
+    digest = hashlib.sha1(json.dumps(tiles, sort_keys=True).encode()).hexdigest()[:8]
+    safe = re.sub(r"[^a-z0-9-]", "", name.lower().replace(" ", "-"))[:24]
+    panel_id = f"vmfd-{safe or 'panel'}-{digest}"
     return {
         "id": panel_id,
         "title": name,
@@ -120,6 +146,20 @@ def convert_panel(raw: Dict[str, Any]) -> Dict[str, Any]:
         "order": 100,
         "note": "Imported. Values resolve against /api/versemfd/telemetry.",
     }
+
+
+def _safe_url(url: str) -> str:
+    """Reject non-https and localhost/private hosts."""
+    parsed = urlparse(url)
+    if parsed.scheme not in ALLOWED_SCHEMES:
+        raise HTTPException(400, "Only https URLs are allowed")
+    host = (parsed.hostname or "").lower()
+    if not host or host in BLOCKED_HOSTS or host.endswith(".local"):
+        raise HTTPException(400, "Host not allowed")
+    # Block obvious private ranges
+    if host.startswith("10.") or host.startswith("192.168.") or host.startswith("172."):
+        raise HTTPException(400, "Private network hosts are not allowed")
+    return url
 
 
 @router.get("/imported")
@@ -145,12 +185,15 @@ async def import_panel(payload: Dict[str, Any] = Body(...)) -> Dict[str, Any]:
 
 @router.post("/import-url")
 async def import_from_url(url: str = Body(..., embed=True)) -> Dict[str, Any]:
+    safe = _safe_url(url)
     try:
         async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
-            r = await client.get(url)
+            r = await client.get(safe)
             if r.status_code != 200:
                 raise HTTPException(400, f"URL returned {r.status_code}")
             raw = r.json()
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(400, f"Could not fetch: {e}")
     return await import_panel(raw)
