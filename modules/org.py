@@ -1,10 +1,12 @@
 from fastapi import APIRouter, Request, Depends, HTTPException, Body
-from fastapi.responses import RedirectResponse
+from fastapi.responses import RedirectResponse, HTMLResponse
 from itsdangerous import URLSafeTimedSerializer, BadSignature
 import os
 import httpx
 import secrets
 import json
+import time
+import re
 from pathlib import Path
 
 router = APIRouter()
@@ -91,22 +93,44 @@ serializer = URLSafeTimedSerializer(SECRET_KEY)
 # In-memory sessions (use Redis/DB in production)
 sessions = {}
 
+# Flutter login nonce: 16-128 URL-safe characters (letters, digits, - and _).
+_NONCE_RE = re.compile(r"[A-Za-z0-9_-]{16,128}")
+FLUTTER_TOKEN_TTL = 60
+
+def _valid_nonce(nonce: str) -> bool:
+    return bool(nonce) and _NONCE_RE.fullmatch(nonce) is not None
+
+def _authenticated(session):
+    """Only real logged-in sessions count (not pending OAuth states or flutter_* handoff entries)."""
+    if isinstance(session, dict) and session.get("authenticated"):
+        return session
+    return None
+
 def get_session(request: Request):
-    token = request.cookies.get("mongrel_session")
-    if not token:
+    token = request.headers.get("X-Mongrel-Token")
+    if token and not token.startswith("flutter_"):
+        found = _authenticated(sessions.get(token))
+        if found:
+            return found
+    cookie = request.cookies.get("mongrel_session")
+    if not cookie:
         return None
     try:
-        data = serializer.loads(token, max_age=86400)
-        return sessions.get(data.get("sid"))
+        data = serializer.loads(cookie, max_age=86400)
+        return _authenticated(sessions.get(data.get("sid")))
     except BadSignature:
         return None
 
 @router.get("/login")
-async def discord_login():
+async def discord_login(client: str = "", nonce: str = ""):
     if not DISCORD_CLIENT_ID or not DISCORD_CLIENT_SECRET:
         raise HTTPException(400, "Discord login is not available.")
+    if client == "flutter" and not _valid_nonce(nonce):
+        raise HTTPException(400, "A valid nonce (16-128 URL-safe characters) is required for app login.")
     state = secrets.token_urlsafe(16)
-    sessions[state] = {"pending": True}
+    while state.startswith("flutter_"):
+        state = secrets.token_urlsafe(16)
+    sessions[state] = {"pending": True, "client": client, "nonce": nonce if client == "flutter" else ""}
     url = (
         f"https://discord.com/api/oauth2/authorize?client_id={DISCORD_CLIENT_ID}"
         f"&redirect_uri={DISCORD_REDIRECT}&response_type=code&scope=identify%20guilds.members.read"
@@ -115,12 +139,17 @@ async def discord_login():
     return RedirectResponse(url)
 
 @router.get("/callback")
-async def discord_callback(code: str = "", state: str = ""):
+async def discord_callback(code: str = "", state: str = "", client: str = ""):
     if not code or not state or state not in sessions:
         raise HTTPException(400, "Invalid callback")
+    # Read the pending login (and which client started it) before the state is consumed.
+    pending = sessions.get(state)
+    if not isinstance(pending, dict) or not pending.get("pending"):
+        raise HTTPException(400, "Invalid callback")
+    pending = dict(pending)
     # Exchange code for token
-    async with httpx.AsyncClient() as client:
-        token_resp = await client.post(
+    async with httpx.AsyncClient() as discord_http:
+        token_resp = await discord_http.post(
             "https://discord.com/api/oauth2/token",
             data={
                 "client_id": DISCORD_CLIENT_ID,
@@ -137,7 +166,7 @@ async def discord_callback(code: str = "", state: str = ""):
         access_token = token_data["access_token"]
 
         # Get user
-        user_resp = await client.get(
+        user_resp = await discord_http.get(
             "https://discord.com/api/users/@me",
             headers={"Authorization": f"Bearer {access_token}"},
         )
@@ -145,7 +174,7 @@ async def discord_callback(code: str = "", state: str = ""):
 
         # Get guild member roles
         roles = []
-        member_resp = await client.get(
+        member_resp = await discord_http.get(
             f"https://discord.com/api/users/@me/guilds/{GUILD_ID}/member",
             headers={"Authorization": f"Bearer {access_token}"},
         )
@@ -154,6 +183,8 @@ async def discord_callback(code: str = "", state: str = ""):
             roles = member.get("roles", [])
 
     sid = secrets.token_urlsafe(16)
+    while sid.startswith("flutter_"):
+        sid = secrets.token_urlsafe(16)
     sessions[sid] = {
         "id": user["id"],
         "username": user["username"],
@@ -162,6 +193,19 @@ async def discord_callback(code: str = "", state: str = ""):
     }
     # Clean pending state
     sessions.pop(state, None)
+
+    # Flutter / desktop app: stash the session id for the app to poll, and show a
+    # plain page (the token is never displayed in the browser).
+    nonce = pending.get("nonce") or ""
+    if pending.get("client") == "flutter" and _valid_nonce(nonce):
+        # Bound to the nonce the app generated, so only that app instance can pick it up.
+        sessions[f"flutter_{nonce}"] = {"token": sid, "username": user["username"], "ts": time.time()}
+        return HTMLResponse(
+            "<!doctype html><html><head><meta charset='utf-8'><title>Mongrel Hub</title></head>"
+            "<body style='font-family:sans-serif;background:#03080d;color:#eaf6fb;text-align:center;padding-top:4rem'>"
+            "<h1>Logged in to Mongrel Hub</h1><p>You can close this tab and return to the app.</p>"
+            "</body></html>"
+        )
 
     resp = RedirectResponse("/")
     resp.set_cookie(
@@ -185,6 +229,23 @@ async def get_discord_setup():
     }
 
 # Credential setup endpoint removed — credentials are internal only.
+
+@router.get("/flutter-token")
+async def flutter_token(nonce: str = ""):
+    """Flutter login token for this nonce (short-lived, single-use, polled by the app)."""
+    if not nonce:
+        raise HTTPException(400, "nonce is required")
+    if not _valid_nonce(nonce):
+        return {"token": None}
+    key = f"flutter_{nonce}"
+    latest = sessions.get(key)
+    if not isinstance(latest, dict):
+        # Unknown nonce, or the Discord login has not finished yet.
+        return {"token": None}
+    sessions.pop(key, None)  # single-use
+    if time.time() - latest.get("ts", 0) > FLUTTER_TOKEN_TTL:
+        return {"token": None}
+    return {"token": latest["token"], "username": latest["username"]}
 
 @router.get("/me")
 async def me(session=Depends(get_session)):
