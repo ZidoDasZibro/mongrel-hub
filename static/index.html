@@ -256,6 +256,19 @@
             </div>
 
             <div class="panel" style="margin-top:1rem">
+                <h3>VerseMFD Import</h3>
+                <p class="note">Paste a panel or module JSON, or a URL to one. Imported panels appear below and on the MFD view.</p>
+                <textarea id="vmfd-json" rows="6" style="width:100%; font-family:monospace; font-size:12px" placeholder='{"name":"Power Pips","elements":[{"label":"Shield F","key":"shields"}]}'></textarea>
+                <div style="display:flex; gap:0.5rem; margin:0.5rem 0; flex-wrap:wrap">
+                    <button type="button" id="vmfd-import">Import JSON</button>
+                    <input type="text" id="vmfd-url" placeholder="https://…/panel.json" style="flex:1; min-width:180px">
+                    <button type="button" id="vmfd-import-url">Import URL</button>
+                </div>
+                <div id="vmfd-result" class="note"></div>
+                <div id="vmfd-list" style="margin-top:0.5rem"></div>
+            </div>
+
+            <div class="panel" style="margin-top:1rem">
                 <h3>Inventory Scanner</h3>
                 <p class="note">The scanner controls are on the <a href="/?tab=inventory">Inventory tab</a>.</p>
             </div>

@@ -49,9 +49,11 @@
             <div class="mfd-tile"><div class="label">QT Fuel</div><div class="value" id="fuel-qt">—</div></div>
             <div class="mfd-tile"><div class="label">Dest</div><div class="value" id="q-dest">—</div></div>
         </div>
-        <p class="note" style="margin-top:1rem">Compact view for tablets, second screens, or Stream Deck-style displays. Open from any device on the network: http://<host-ip>:8000/mfd</p>
+        <p class="note" style="margin-top:1rem">Compact view for tablets, second screens, or Stream Deck-style displays. Open from any device on the network: http://&lt;host-ip&gt;/mfd</p>
+        <div id="imported-panels" style="margin-top:1rem"></div>
     </main>
     <script>
+        let latestTelemetry = null;
         const statusEl = document.getElementById("connection-status");
         const evtSource = new EventSource("/api/telemetry/stream");
         evtSource.onopen = () => { statusEl.textContent = "Connecting…"; statusEl.style.color = "#94a3b8"; };
@@ -83,7 +85,105 @@
             set("hr", player.heart_rate);
             set("fuel-qt", ship.fuel_qt != null ? ship.fuel_qt + "%" : null);
             set("q-dest", q.destination);
+            latestTelemetry = d;
+            fillImportedValues();
         };
+
+        // Imported VerseMFD panels
+        function escapeHtml(s) {
+            if (s == null) return "";
+            return String(s)
+                .replace(/&/g, "&amp;")
+                .replace(/</g, "&lt;")
+                .replace(/>/g, "&gt;")
+                .replace(/"/g, "&quot;")
+                .replace(/'/g, "&#39;");
+        }
+
+        function resolveKey(d, key) {
+            if (!d || !key) return null;
+            const parts = key.split(".");
+            let cur = d;
+            for (const p of parts) {
+                if (cur == null) return null;
+                cur = cur[p];
+            }
+            return cur != null ? cur : d[key] ?? null;
+        }
+
+        function formatValue(v) {
+            if (v == null) return "\u2014";
+            if (typeof v === "object") {
+                try { return JSON.stringify(v); } catch (e) { return "\u2014"; }
+            }
+            return String(v);
+        }
+
+        function fillImportedValues() {
+            const container = document.getElementById("imported-panels");
+            if (!container || !latestTelemetry) return;
+            container.querySelectorAll("[data-key]").forEach(el => {
+                const key = el.getAttribute("data-key");
+                el.textContent = key ? formatValue(resolveKey(latestTelemetry, key)) : "\u2014";
+            });
+        }
+
+        async function runImportedAction(btn) {
+            const action = btn.dataset.action;
+            if (!action) return;
+            const original = "Run";
+            btn.disabled = true;
+            let ok = false;
+            try {
+                const r = await fetch("/api/versemfd/action", {
+                    method: "POST",
+                    headers: {"Content-Type": "application/json"},
+                    body: JSON.stringify({ action })
+                });
+                ok = r.ok;
+                if (ok) {
+                    try { const d = await r.json(); if (d && d.ok === false) ok = false; } catch (e) {}
+                }
+            } catch (e) {
+                ok = false;
+            }
+            btn.textContent = ok ? "OK" : "Failed";
+            setTimeout(() => { btn.textContent = original; btn.disabled = false; }, 1500);
+        }
+
+        async function loadImported() {
+            const container = document.getElementById("imported-panels");
+            if (!container) return;
+            try {
+                const r = await fetch("/api/versemfd-convert/imported");
+                if (!r.ok) return;
+                const d = await r.json();
+                const panels = d.panels || [];
+                if (!panels.length) {
+                    container.innerHTML = "";
+                    return;
+                }
+                container.innerHTML = panels.map(p => {
+                    const title = escapeHtml(p.title || p.id);
+                    const tiles = (p.tiles || []).map(t => {
+                        const label = escapeHtml(t.label || "");
+                        if (t.kind === "action") {
+                            const action = escapeHtml(t.action || "");
+                            return `<div class="mfd-tile"><div class="label">${label}</div><button type="button" data-action="${action}" style="margin-top:0.25rem">Run</button></div>`;
+                        }
+                        const key = escapeHtml(t.key || "");
+                        return `<div class="mfd-tile"><div class="label">${label}</div><div class="value" data-key="${key}">\u2014</div></div>`;
+                    }).join("");
+                    return `<div style="margin-top:0.75rem"><h3 style="font-size:0.9rem; margin:0.25rem 0">${title}</h3><div class="mfd-grid">${tiles}</div></div>`;
+                }).join("");
+                container.querySelectorAll("button[data-action]").forEach(btn => {
+                    btn.addEventListener("click", () => runImportedAction(btn));
+                });
+                fillImportedValues();
+            } catch (e) {}
+        }
+        loadImported();
+        setInterval(loadImported, 30000);
     </script>
 </body>
 </html>
