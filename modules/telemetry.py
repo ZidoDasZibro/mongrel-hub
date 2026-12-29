@@ -8,6 +8,24 @@ import httpx
 
 router = APIRouter()
 
+# --- Telemetry adapter ---
+# The only place that talks to the sc-telemetry package.
+# Everything else in the app reads the normalized snapshot.
+# If the package API changes, update _normalize() here.
+
+def _normalize(raw: dict) -> dict:
+    """Turn whatever the package returns into a stable shape."""
+    return {
+        "source": raw.get("source", "none"),
+        "timestamp": raw.get("timestamp", 0),
+        "status": raw.get("status", "waiting"),
+        "message": raw.get("message", ""),
+        "location": raw.get("location") or raw.get("position") or {},
+        "velocity": raw.get("velocity") or raw.get("speed") or {},
+        "ship": raw.get("ship") or raw.get("vehicle") or {},
+        "mode": raw.get("mode") or raw.get("state") or "unknown",
+    }
+
 PASSPHRASE = os.getenv("SC_TELEMETRY_PASSPHRASE", "")
 ADDRESS = os.getenv("SC_TELEMETRY_ADDRESS", "127.0.0.1:2942")
 CENTRAL_HUB = os.getenv("MONGREL_CENTRAL_HUB", "")  # e.g. http://hub:8001
@@ -53,7 +71,7 @@ def _get_hub_settings():
 
 def update_snapshot(data):
     global latest_snapshot, _last_hub_push
-    latest_snapshot = data
+    latest_snapshot = _normalize(data) if isinstance(data, dict) else data
     settings = _get_hub_settings()
     now = time.time()
     if settings["hub"] and data.get("status") == "live" and (now - _last_hub_push) >= HUB_PUSH_INTERVAL:
