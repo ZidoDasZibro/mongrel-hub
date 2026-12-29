@@ -276,6 +276,15 @@ $env:SCAN_HEIGHT = "250"
 $env:MINING_HOTKEY = "f9"
 ```
 
+## JumpGuide reference
+
+JumpGuide (`modules/jumpguide.py`) is a read-only reference for mining signals, ores, and system tips.
+
+- `GET /api/jumpguide/signals`: scan signatures for 26 ores and their cluster multiples, plus ROC gems, hand-mineable gems, and salvage panels. Ore and gem signals come from [SCUplift](https://scuplift.com/en/resources/radar) and [Jokers Gambit](https://jokersgambit.org/mining) for Star Citizen 5.0. Salvage signals are from 4.7 and have not been re-verified for 5.0.
+- `GET /api/jumpguide/tips?system=Stanton`: tips for a system; use `Stanton`, `Pyro`, or `Nyx`.
+
+All values are reference values and approximate; game patches can change scanner signals, so confirm finds with a detailed scan.
+
 ---
 
 ## Standalone Overlay

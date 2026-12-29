@@ -141,6 +141,8 @@ if __name__ == "__main__":
     app.include_router(prices.router, prefix="/api/prices", tags=["prices"])
     app.include_router(actions.router, prefix="/api/actions", tags=["actions"])
     app.include_router(pairing.router, prefix="/api/pairing", tags=["pairing"])
+    from modules import jumpguide
+    app.include_router(jumpguide.router, prefix="/api/jumpguide", tags=["jumpguide"])
 
     app.mount("/static", StaticFiles(directory="static"), name="static")
 
@@ -179,7 +181,7 @@ if __name__ == "__main__":
         return {
             "app": "Mongrel Hub",
             "version": "1.15.0",
-            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "deck-layout", "mining-yield", "prices", "actions", "pairing", "starter-layouts", "sessions", "mining-advice"],
+            "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "deck-layout", "mining-yield", "prices", "actions", "pairing", "starter-layouts", "sessions", "mining-advice", "jumpguide"],
             "discord_server": "1246275219866517615",
             "platform": "cross-platform (Windows + Linux)",
             "lan_accessible": True,
