@@ -20,6 +20,7 @@ def _warn_throttled(key: str, msg: str) -> None:
         logger.debug(msg, exc_info=True)
 
 def get_hub_url():
+    # Late import: avoids circular startup dependency between live_map, config, groups, and telemetry.
     from modules.config import PREFS
     return PREFS.get("central_hub") or os.getenv("MONGREL_CENTRAL_HUB", "")
 

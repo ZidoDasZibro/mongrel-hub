@@ -10,6 +10,7 @@ On first launch (no venv), this script:
 After that, it starts the hub normally.
 """
 
+import logging
 import os
 import sys
 import subprocess
@@ -22,6 +23,25 @@ MARKER = ROOT / "data" / ".setup_done"
 IS_WINDOWS = platform.system() == "Windows"
 VERSION = "1.16.0"
 
+def _configure_startup_logger() -> logging.Logger:
+    """Startup logger visible by default; quiet with MONGREL_QUIET=1 or MONGREL_LOG_LEVEL."""
+    logger = logging.getLogger("mongrel_hub.startup")
+    if not logger.handlers:
+        handler = logging.StreamHandler(sys.stdout)
+        handler.setFormatter(logging.Formatter("%(message)s"))
+        logger.addHandler(handler)
+    logger.propagate = False
+    env_level = os.getenv("MONGREL_LOG_LEVEL", "").strip().upper()
+    if env_level and hasattr(logging, env_level):
+        logger.setLevel(getattr(logging, env_level))
+    elif os.getenv("MONGREL_QUIET", "").strip().lower() in ("1", "true", "yes"):
+        logger.setLevel(logging.WARNING)
+    else:
+        logger.setLevel(logging.INFO)
+    return logger
+
+log = _configure_startup_logger()
+
 def venv_python():
     if IS_WINDOWS:
         return VENV / "Scripts" / "python.exe"
@@ -33,18 +53,19 @@ def in_venv():
 def bootstrap():
     """Create venv and install deps if needed. Returns True if we should re-exec."""
     if IS_WINDOWS:
+        # Late import: Windows-only setup helper; avoids loading win32/ctypes modules on Linux.
         import setup
         setup.win_prepare_main()
         return False
     if in_venv() and VENV.exists():
         return False
-    print("First launch: creating virtual environment...")
+    log.info("First launch: creating virtual environment...")
     subprocess.check_call([sys.executable, "-m", "venv", str(VENV)])
     pip = VENV / ("Scripts/pip.exe" if IS_WINDOWS else "bin/pip")
     py = venv_python()
-    print("Installing dependencies...")
+    log.info("Installing dependencies...")
     subprocess.check_call([str(pip), "install", "-r", str(ROOT / "requirements.txt")])
-    print("Re-launching with venv Python...")
+    log.info("Re-launching with venv Python...")
     os.execv(str(py), [str(py), str(ROOT / "main.py")] + sys.argv[1:])
     return True
 
@@ -55,6 +76,7 @@ def ensure_setup():
     if MARKER.exists():
         return
     if IS_WINDOWS:
+        # Late import: Windows-only setup helper; avoids loading win32/ctypes modules on Linux.
         import setup
         setup.ensure_setup()
     else:
@@ -63,11 +85,11 @@ def ensure_setup():
             MARKER.write_text("done\n", encoding="utf-8")
         except OSError:
             pass
-        print("First launch (Linux): starting without root. For optional port 80 / mDNS setup run 'python3 install.py --system', or './mongrel-hub.sh --install-autostart' for login autostart.")
+        log.info("First launch (Linux): starting without root. For optional port 80 / mDNS setup run 'python3 install.py --system', or './mongrel-hub.sh --install-autostart' for login autostart.")
 
 def create_app():
     """Create and configure the FastAPI application without starting uvicorn."""
-    # Now import and run the app
+    # Late imports: deferred until after venv bootstrap() so main.py can run with system Python on first launch.
     from contextlib import asynccontextmanager
     from fastapi import FastAPI, Request
     from fastapi.staticfiles import StaticFiles
@@ -207,7 +229,7 @@ if __name__ == "__main__":
         if not IS_WINDOWS:  # Windows bootstrap already completed setup.
             ensure_setup()
     except Exception as e:
-        print(f"Setup check skipped: {e}")
+        log.warning("Setup check skipped: %s", e)
 
     import uvicorn
     app = create_app()
@@ -251,23 +273,24 @@ if __name__ == "__main__":
             if not ok and idx == 0:
                 # Never fall back to another port when a Mongrel Hub is already running.
                 # A free requested port stays usable, even if a separate test instance exists.
+                # Late import: only needed when probing for an existing Linux hub instance.
                 import launcher
                 existing = launcher.find_running(requested)
                 if existing is not None:
-                    print(f"Mongrel Hub is already running at {launcher.hub_url(existing)}. No second backend started.")
+                    log.info("Mongrel Hub is already running at %s. No second backend started.", launcher.hub_url(existing))
                     sys.exit(0)
             if ok:
                 if idx > 0:
                     if isinstance(first_err, PermissionError) or getattr(first_err, "errno", None) == 13:
                         real_py = Path(sys.executable).resolve()
-                        print(f"Port {requested} requires elevated privileges. Using port {port} instead.")
-                        print(f"  To allow port 80 without root, run once: sudo setcap cap_net_bind_service=+ep {real_py}")
+                        log.warning("Port %s requires elevated privileges. Using port %s instead.", requested, port)
+                        log.warning("  To allow port 80 without root, run once: sudo setcap cap_net_bind_service=+ep %s", real_py)
                     else:
-                        print(f"Port {requested} is unavailable ({first_err}). Using port {port} instead.")
+                        log.warning("Port %s is unavailable (%s). Using port %s instead.", requested, first_err, port)
                 return port
             if idx == 0:
                 first_err = err
-        print(f"Failed to bind any port ({candidates}): {first_err}")
+        log.error("Failed to bind any port (%s): %s", candidates, first_err)
         sys.exit(1)
 
     def start(port):
@@ -291,11 +314,11 @@ if __name__ == "__main__":
             launcher.record_runtime(actual_port)
         suffix = "" if actual_port == 80 else f":{actual_port}"
         lan_ip = _detect_lan_ip()
-        print(f"Mongrel Hub starting on http://0.0.0.0:{actual_port}")
-        print(f"  Local URL:      http://127.0.0.1{suffix}")
+        log.info("Mongrel Hub starting on http://0.0.0.0:%s", actual_port)
+        log.info("  Local URL:      http://127.0.0.1%s", suffix)
         if lan_ip:
-            print(f"  LAN URL:        http://{lan_ip}{suffix}  (recommended for Android/tablet)")
-        print(f"  mDNS URL:       http://mongrel-hub.local{suffix}")
+            log.info("  LAN URL:        http://%s%s  (recommended for Android/tablet)", lan_ip, suffix)
+        log.info("  mDNS URL:       http://mongrel-hub.local%s", suffix)
         uvicorn.run(app, host="0.0.0.0", port=actual_port, reload=reload, timeout_graceful_shutdown=5)
 
     start(args.port)

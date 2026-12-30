@@ -96,6 +96,7 @@ def _local_create_code(op_id: str) -> dict:
 @router.post("/op-code")
 async def create_op_code(op_id: str = Body(..., embed=True), session=Depends(require_permission("manage_ops"))):
     """Create an OP code. Central hub first, local data/op_codes.json as fallback."""
+    # Late import: avoids circular startup dependency with modules.groups.
     from modules.groups import central_request, _central_unavailable
     status, data = central_request("POST", "/api/ops/op-code", json_body={"op_id": op_id})
     if status == 200 and isinstance(data, dict) and data.get("code"):

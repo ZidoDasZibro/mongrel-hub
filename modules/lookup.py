@@ -38,6 +38,7 @@ async def lookup(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
     # JumpGuide ore list (SHIP_ORES on GitHub)
     matching_ores = []
     try:
+        # Late imports below pull optional data sources on demand and avoid startup cycles.
         from modules.jumpguide import SHIP_ORES
         for ore_name, base, codes in SHIP_ORES:
             if name_lower in ore_name.lower():

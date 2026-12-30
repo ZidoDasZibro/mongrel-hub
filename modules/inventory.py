@@ -27,6 +27,7 @@ INVENTORY = load_inventory()
 
 def get_current_user(request: Request):
     """Pull Discord identity from the signed session cookie. Sharing is on by default."""
+    # Late import: avoids circular dependency with modules.org auth helpers.
     from modules.org import get_session
     session = get_session(request)
     if not session or not session.get("authenticated"):

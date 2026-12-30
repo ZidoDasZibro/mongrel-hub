@@ -65,6 +65,7 @@ def central_settings():
     hub = ""
     key = ""
     try:
+        # Late import: reads live PREFS without creating a startup import cycle with modules.config.
         from modules.config import PREFS
         hub = PREFS.get("central_hub") or ""
         key = PREFS.get("hub_key") or ""
