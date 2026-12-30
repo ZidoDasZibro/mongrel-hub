@@ -135,4 +135,51 @@ void main() {
       await tester.pump(const Duration(seconds: 11));
     });
   }
+
+  test('discoverLocalHubUrl finds fallback port 8000 when port 80 is closed',
+      () async {
+    final client = MockClient((req) async {
+      if (req.url.toString() == 'http://127.0.0.1:8000/api/health') {
+        return http.Response('{"status":"ok","version":"1.16.0"}', 200);
+      }
+      return http.Response('offline', 503);
+    });
+    final found = await discoverLocalHubUrl(client: client);
+    expect(found, 'http://127.0.0.1:8000');
+  });
+
+  test('discoverLocalHubUrl returns null when no local hub answers', () async {
+    final client = MockClient((_) async => http.Response('nope', 503));
+    expect(await discoverLocalHubUrl(client: client), isNull);
+  });
+
+  testWidgets('HubConnectionDialog shows version and auto-detects fallback port',
+      (tester) async {
+    final client = MockClient((req) async {
+      if (req.url.toString() == 'http://127.0.0.1:8002/api/health') {
+        return http.Response('{"status":"ok"}', 200);
+      }
+      return http.Response('offline', 503);
+    });
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: HubConnectionDialog(
+          currentUrl: 'http://127.0.0.1',
+          client: client,
+        ),
+      ),
+    ));
+    expect(find.byKey(const ValueKey('hub-app-version')), findsOneWidget);
+    expect(find.text('v$appVersion'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('hub-auto-detect')));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<TextField>(find.byKey(const ValueKey('hub-url-field')))
+          .controller!
+          .text,
+      'http://127.0.0.1:8002',
+    );
+    expect(find.text('Found local hub at http://127.0.0.1:8002'), findsOneWidget);
+  });
 }

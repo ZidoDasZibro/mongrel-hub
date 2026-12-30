@@ -1,8 +1,27 @@
+import 'dart:async';
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Current Mongrel Hub release version shown to testers.
+const String appVersion = '1.16.0';
 
 /// Hub URL configuration shared by the desktop and mobile builds.
 const String desktopHubUrl = 'http://127.0.0.1';
+
+/// Candidate localhost URLs probed when auto-detecting a local hub
+/// (port 80 first, then the automatic fallback ports 8000-8005).
+const List<String> localHubCandidates = [
+  'http://127.0.0.1',
+  'http://127.0.0.1:8000',
+  'http://127.0.0.1:8001',
+  'http://127.0.0.1:8002',
+  'http://127.0.0.1:8003',
+  'http://127.0.0.1:8004',
+  'http://127.0.0.1:8005',
+];
 const String lanHubIpUrl = 'http://192.168.178.31';
 const String lanHubNameUrl = 'http://mongrel-hub.local';
 
@@ -44,6 +63,34 @@ String? normalizeHubUrl(String input) {
   return '$scheme://${uri.host}$port$path';
 }
 
+/// Probes localhost ports 80 and 8000-8005 for a running Mongrel Hub
+/// (`/api/health` returning HTTP 200 with `status == 'ok'`).
+Future<String?> discoverLocalHubUrl({
+  http.Client? client,
+  Duration timeout = const Duration(milliseconds: 600),
+}) async {
+  final ownClient = client == null;
+  final c = client ?? http.Client();
+  try {
+    for (final base in localHubCandidates) {
+      try {
+        final r = await c.get(Uri.parse('$base/api/health')).timeout(timeout);
+        if (r.statusCode == 200) {
+          final data = jsonDecode(utf8.decode(r.bodyBytes));
+          if (data is Map && data['status'] == 'ok') {
+            return base;
+          }
+        }
+      } catch (_) {
+        // Port not running a hub; try next candidate.
+      }
+    }
+    return null;
+  } finally {
+    if (ownClient) c.close();
+  }
+}
+
 class HubSettings {
   static const String prefsKey = 'mongrel_hub_base_url';
 
@@ -56,6 +103,28 @@ class HubSettings {
       if (normalized != null) return normalized;
     } catch (_) {
       // Preferences unavailable (e.g. tests without a mock); use the default.
+    }
+    return defaultHubUrl(platform: platform);
+  }
+
+  /// Loads the saved URL if present; on desktop with no saved URL, probes
+  /// local ports 80 and 8000-8005 before falling back to [defaultHubUrl].
+  static Future<String> loadOrDiscover({
+    TargetPlatform? platform,
+    http.Client? client,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final saved = prefs.getString(prefsKey);
+      final normalized = saved == null ? null : normalizeHubUrl(saved);
+      if (normalized != null) return normalized;
+    } catch (_) {}
+    final target = platform ?? defaultTargetPlatform;
+    final isMobile =
+        !kIsWeb && (target == TargetPlatform.android || target == TargetPlatform.iOS);
+    if (!isMobile) {
+      final found = await discoverLocalHubUrl(client: client);
+      if (found != null) return found;
     }
     return defaultHubUrl(platform: platform);
   }
