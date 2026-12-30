@@ -11,11 +11,13 @@ Uses data we already collect. Does not require a new search platform.
 from __future__ import annotations
 
 import asyncio
+import logging
 from typing import Any, Dict, List
 
 from fastapi import APIRouter, Query
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 CRAFTS_INTO: Dict[str, List[str]] = {
     "Quantanium": ["Quantum Fuel", "High-end components"],
@@ -31,6 +33,7 @@ CRAFTS_INTO: Dict[str, List[str]] = {
 async def lookup(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
     name = q.strip()
     name_lower = name.lower()
+    unavailable: List[str] = []
 
     # JumpGuide ore list (SHIP_ORES on GitHub)
     matching_ores = []
@@ -40,7 +43,8 @@ async def lookup(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
             if name_lower in ore_name.lower():
                 matching_ores.append({"ore": ore_name, "base_signal": base, "systems": codes})
     except Exception:
-        pass
+        logger.debug("lookup: JumpGuide ores unavailable", exc_info=True)
+        unavailable.append("ores")
 
     # Prices
     price = None
@@ -64,7 +68,8 @@ async def lookup(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
             partial_matches.sort(key=lambda kv: len(kv[0]))
             price = {"name": partial_matches[0][0], "value": partial_matches[0][1]}
     except Exception:
-        pass
+        logger.debug("lookup: prices unavailable", exc_info=True)
+        unavailable.append("prices")
 
     # Local inventory match
     inventory_matches: List[Dict[str, Any]] = []
@@ -81,11 +86,12 @@ async def lookup(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
                     "quality": item.get("quality"),
                 })
     except Exception:
-        pass
+        logger.debug("lookup: inventory unavailable", exc_info=True)
+        unavailable.append("inventory")
 
     crafts = CRAFTS_INTO.get(name) or CRAFTS_INTO.get(name.title()) or []
 
-    return {
+    result: Dict[str, Any] = {
         "query": name,
         "is_ore": bool(matching_ores),
         "matching_ores": matching_ores[:10],
@@ -94,3 +100,6 @@ async def lookup(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
         "inventory_matches": inventory_matches[:10],
         "note": "Chain from JumpGuide SHIP_ORES, price cache, and local inventory.",
     }
+    if unavailable:
+        result["unavailable"] = unavailable
+    return result
