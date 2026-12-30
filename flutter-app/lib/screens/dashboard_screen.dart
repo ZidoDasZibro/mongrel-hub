@@ -9,6 +9,7 @@ import '../services/hub_api.dart';
 import '../services/hub_settings.dart';
 import '../widgets/hub_connection_dialog.dart';
 import '../widgets/group_panel.dart';
+import '../widgets/lookup_panel.dart';
 import '../widgets/mode_indicator.dart';
 import 'blueprint_farmer_screen.dart';
 import '../models/ship_meshes.dart';
@@ -579,6 +580,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 _entry(
                     _dataPanel('Blueprints', '/api/mining/blueprints'), 2, 260),
                 _entry(_systems(), 2, 400),
+                _entry(LookupPanel(key: ObjectKey(api), api: api), 2, 420),
               ],
               columns: 3);
         case 'FLEET':
