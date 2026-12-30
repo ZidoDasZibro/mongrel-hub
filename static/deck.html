@@ -36,10 +36,42 @@
         <div class="deck-btn"><div class="lbl">HR</div><div class="val" id="hr">—</div></div>
         <div class="deck-btn"><div class="lbl">QT</div><div class="val" id="fuel-qt">—</div></div>
     </div>
+    <div class="deck-grid" id="deck-specials" style="margin-top:0.25rem; display:none;"></div>
+    <script src="/static/deck-core.js"></script>
+    <script src="/static/ship-specials.js"></script>
     <script>
+        let lastSpecialShip = "";
+        function renderDeckSpecials(shipName) {
+            const box = document.getElementById("deck-specials");
+            if (!box || !window.MongrelShipSpecials) return;
+            const key = String(shipName || "");
+            if (key === lastSpecialShip) return;
+            lastSpecialShip = key;
+            const items = window.MongrelShipSpecials.specialsFor(key) || [];
+            box.textContent = "";
+            if (!items.length) {
+                box.style.display = "none";
+                return;
+            }
+            for (const item of items) {
+                const btn = document.createElement("div");
+                btn.className = "deck-btn";
+                const lbl = document.createElement("div");
+                lbl.className = "lbl";
+                lbl.textContent = "Special";
+                const val = document.createElement("div");
+                val.className = "val";
+                val.textContent = item.label || item.id || "";
+                btn.appendChild(lbl);
+                btn.appendChild(val);
+                box.appendChild(btn);
+            }
+            box.style.display = "grid";
+        }
         setInterval(async () => {
             try {
                 const r = await fetch("/api/telemetry/latest");
+                if (!r.ok) return;
                 const d = await r.json();
                 if (d.status === "error") return;
                 const ship = d.ship || {};
@@ -53,6 +85,7 @@
                 set("oxygen", player.oxygen != null ? player.oxygen + "%" : null);
                 set("hr", player.heart_rate);
                 set("fuel-qt", ship.fuel_qt != null ? ship.fuel_qt + "%" : null);
+                renderDeckSpecials(ship.name || d.ship_name || "");
             } catch (e) {}
         }, 1000);
     </script>

@@ -49,6 +49,7 @@
     <main>
         <!-- FLIGHT -->
         <section id="flight" class="tab active">
+            <div id="terrain-warning-banner" role="alert" style="display:none; padding:0.5rem 0.75rem; margin-bottom:0.75rem; border:1px solid #f59e0b; border-radius:6px; font-size:0.9rem;"></div>
             <div class="cockpit">
                 <div class="ship-hologram">
                     <svg viewBox="0 0 200 100" class="ship-svg" id="ship-svg">
@@ -394,6 +395,7 @@
         </section>
     </main>
 
+    <script src="/static/terrain-warnings.js"></script>
     <script src="/static/app.js?v=20261229-scanner"></script>
     <script src="/static/ship-hologram.js?v=20261229-scanner"></script>
 </body>

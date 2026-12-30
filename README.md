@@ -21,7 +21,7 @@ Central hub (separate service): https://github.com/ZidoDasZibro/mongrel-hub-cent
 - 3D starmap (`/starmap`)
 - 3D ship holograms for the full 254-ship catalog, with damage shown on the hub
 - Mode detection (`/api/mode/current`): flight, FPS (on foot), turret, mining, or unknown
-- Terrain warnings helper (`static/terrain-warnings.js`): `checkTerrain(telemetry)` returns `pull_up` and low-altitude terrain warnings, and calls `window.pushWarning` / `window.clearWarning` if they exist. The script is available but not loaded by the dashboard yet
+- Terrain warnings helper (`static/terrain-warnings.js`): loaded on the web dashboard (`/`) and wired to `mongrel:telemetry` to display `pull_up` and low-altitude warnings in the Flight tab
 - Session recording: `POST /api/sessions/event` records an event (`type`, `detail`, `ship`) to `data/sessions.json` (last 500 events); `GET /api/sessions/recent?n=50` returns the latest events
 - Deck API for small displays and deck devices: `/api/deck/values` (flat speed, altitude, heading, shields, fuel, qt_progress, on_foot, in_turret, mining, ship, status) and `/api/deck/mode`
 
@@ -56,7 +56,7 @@ Central hub (separate service): https://github.com/ZidoDasZibro/mongrel-hub-cent
 - Fixed core button order on every ship and in Stream Deck / OpenDeck: **flight, shields, weapons, power, warnings, map**. The core never shifts.
 - Special buttons sit after the core: Mantis (Quantum Snare + Quantum Dampen), Sabre Raven (EMP), Sabre Raven EX (Quantum Dampen)
 - Ship roles: Golem is mining, Golem OX is light cargo
-- `static/layout-fill.js`: `applyLayout(panels)` hides, shows and reorders panels and sets the grid so the visible panels fill the space
+- `static/layout-fill.js`: `applyLayout(panels)` hides, shows and reorders panels and sets the grid so the visible panels fill the space (intentionally not auto-loaded on `/` until a layout-editor UI is added, so the tabbed dashboard stays intact)
 
 **Ship actions**
 - Non-combat ship actions (`/api/actions`): landing gear, lights, VTOL and all doors only. No combat actions are exposed. Actions are refused when telemetry is not connected or Star Citizen is not focused. Sending keys currently works on Linux only (through `/dev/uinput`)
@@ -110,7 +110,7 @@ These special buttons describe deck buttons only; they do not send input to the 
 - `static/deck-core.js`: the same fixed order for Stream Deck / OpenDeck (keys 0-5 are the core; extras start at key 6)
 - `static/ship-specials.js`: labels for the ship-specific special buttons
 
-The two scripts are helper files and are not loaded by the dashboard or a deck profile automatically. Save a custom panel layout per ship with `/api/layouts/ship/{ship_name}`.
+`static/deck-core.js` and `static/ship-specials.js` are loaded on `/deck` (and `/deck` renders ship-specific special buttons via `MongrelShipSpecials`). `static/beacons-layout.js` remains an unloaded standalone helper library because `/` uses its own group-aware beacons panel in `static/app.js` (avoiding global `loadBeacons` collision). Save a custom panel layout per ship with `/api/layouts/ship/{ship_name}`.
 
 ## Install
 
