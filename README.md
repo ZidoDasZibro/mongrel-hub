@@ -128,7 +128,7 @@ The installer finds Python 3.10 or newer, or installs Python automatically if it
 
 Windows asks for administrator permission only to allow other devices on your local network through the firewall. If you decline, Mongrel Hub still works on this computer.
 
-When installation finishes, Mongrel Hub starts and opens **http://127.0.0.1** in your browser. If port 80 is unavailable, it uses port 8000 (or another available port) and opens the correct address automatically. The final dialog shows the actual address and the address other devices on your network can use. Close the Mongrel Hub window to stop it.
+When installation finishes, Mongrel Hub starts in the background and opens **http://127.0.0.1** in the Flutter desktop app or your browser. If port 80 is unavailable, it uses port 8000 (or another available port). The final dialog shows the actual address and the address other devices on your network can use.
 
 Later, double-click the **Mongrel Hub** Desktop shortcut. To repair an installation, close Mongrel Hub and double-click **Install Mongrel Hub.bat** again. Installation and startup details are saved in **data/windows-install.log**.
 
@@ -137,15 +137,15 @@ Later, double-click the **Mongrel Hub** Desktop shortcut. To repair an installat
 Download `mongrel-hub-v0.2.0-linux.tar.gz` from [Releases](https://github.com/ZidoDasZibro/mongrel-hub/releases/latest), extract it, and run:
 
 ```bash
-./mongrel-hub.sh       # starts the backend/web hub (creates venv on first run)
-./mongrel-hub-app.sh   # launches the bundled Linux x64 Flutter desktop app
+./mongrel-hub.sh       # starts or reuses the background hub and opens the app (creates venv on first run)
+./mongrel-hub-app.sh   # launches only the bundled Linux x64 Flutter desktop app
 ```
 
 `mongrel-hub-app.sh` uses software rendering by default (`--gpu` opts into hardware OpenGL).
 
 ### Windows Flutter desktop app
 
-Download `mongrel-hub-flutter-windows-x64.zip` from [Releases](https://github.com/ZidoDasZibro/mongrel-hub/releases/latest) (built automatically by GitHub Actions), extract it, start the backend first with **Install Mongrel Hub.bat**, and launch the desktop app. To build from source instead, see `flutter-app/README.md`.
+Download `mongrel-hub-flutter-windows-x64.zip` from [Releases](https://github.com/ZidoDasZibro/mongrel-hub/releases/latest) (built automatically by GitHub Actions), extract it into the **flutter-windows** folder inside your Mongrel Hub folder. The **Mongrel Hub** shortcut then opens the desktop app automatically. To build from source instead, see `flutter-app/README.md`.
 
 ### One-step installer (Linux, from git checkout)
 
@@ -153,7 +153,7 @@ Download `mongrel-hub-flutter-windows-x64.zip` from [Releases](https://github.co
 git clone https://github.com/ZidoDasZibro/mongrel-hub.git
 cd mongrel-hub
 python3 install.py          # non-root: creates venv, installs all deps, creates launcher
-./mongrel-hub.sh            # starts the hub (auto-falls back to port 8000-8005 if port 80 needs root)
+./mongrel-hub.sh            # opens the hub (auto-falls back to port 8000-8005 if port 80 needs root)
 ```
 
 What `python3 install.py` does without root:
@@ -179,6 +179,19 @@ Or just enable port 80 without changing anything else:
 ```bash
 sudo setcap cap_net_bind_service=+ep "$(readlink -f venv/bin/python)"
 ```
+
+### Opening Mongrel Hub
+
+The **Mongrel Hub** launcher reuses a hub that is already running. Otherwise it starts the backend in the background and writes its log to **data/backend.log**. It then opens the Flutter desktop app if one is installed, or the web dashboard at the hub's actual address in your browser.
+
+- Linux: the installer creates **Mongrel Hub** and a separate **Mongrel Hub Backend** menu entry. `./mongrel-hub.sh --backend` starts only the backend; `./mongrel-hub.sh --console` runs it in the terminal for debugging; `./mongrel-hub.sh --web` opens the browser version.
+- Windows: the **Mongrel Hub** shortcut behaves the same way. For debugging, run `"Install Mongrel Hub.bat" --console`. To stop a background hub, end its **main.py** process in Task Manager on Windows, or with your system monitor on Linux. If Linux autostart is used, run `systemctl --user stop mongrel-hub.service`.
+- Linux looks for the desktop app in `flutter-linux/`, `flutter-app/build/linux/x64/release/bundle/`, and the neighbouring `../mongrel-hub-flutter/` build. Windows looks in `flutter-windows/`, `flutter-app/build/windows/x64/runner/Release/`, and `../mongrel-hub-flutter/`. Set `MONGREL_HUB_APP` to use another executable, or save its location:
+  - Linux: `python3 install.py --no-venv --app /path/to/mongrel_hub`
+  - Windows: `venv\Scripts\python.exe launcher.py --configure-app C:\path\to\mongrel_hub.exe`
+- A non-default port such as `--port 8010` is treated as a separate, dedicated instance, for testing. `MONGREL_HUB_DRY_RUN=1` shows what the launcher would do without starting anything.
+
+Existing installations get the new behavior after updating; to recreate the Linux menu entries, run `python3 install.py --no-venv`.
 
 ### Manual install (if you prefer)
 
@@ -401,6 +414,7 @@ Import in the respective app. The core never shifts. Mantis adds Snare + Dampen,
 | `MONGREL_MEMBER_ID` / `MONGREL_MEMBER_NAME` | Local identity |
 | `MONGREL_DATA` | Data directory (default `data/`) |
 | `MONGREL_PORT` | Port to listen on (default 80) |
+| `MONGREL_HUB_APP` | Optional path to the Flutter desktop app opened by the launcher |
 | `UEX_TOKEN` | Optional UEX API token for price lookups |
 | `DISCORD_CLIENT_ID` / `DISCORD_CLIENT_SECRET` | Discord OAuth |
 | `MONGREL_RELOAD` | `1` to enable uvicorn reload |

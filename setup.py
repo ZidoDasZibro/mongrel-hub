@@ -821,7 +821,7 @@ def win_write_batch_launcher(folder):
         "setlocal DisableDelayedExpansion\r\n"
         + ("chcp 65001 >nul\r\n" if not (root + py).isascii() else "")
         + f'cd /d "{root_bat}"\r\n'
-        + f'"{py_bat}" "{root_bat}\\main.py"\r\n'
+        + f'"{py_bat}" "{root_bat}\\launcher.py"\r\n'
     )
     path = folder / "Mongrel Hub.bat"
     path.write_bytes(content.encode("utf-8"))
@@ -932,40 +932,13 @@ def win_install_entry():
             win_run([win_venv_python(), "-c", check], timeout=90)
             state = win_setup(force=True)
 
-        port = win_running_port()
-        if port is not None:
-            win_open_browser(port)
-        else:
-            try:
-                WIN_RUNTIME.unlink()
-            except FileNotFoundError:
-                pass
-            env = win_env()
-            env["MONGREL_WINDOWS_INSTALL_LAUNCH"] = "1"
-            proc = subprocess.Popen(
-                [str(win_venv_python()), str(ROOT / "main.py")],
-                cwd=str(ROOT), env=env,
-                creationflags=getattr(subprocess, "CREATE_NEW_CONSOLE", 0),
-            )
-            deadline = time.monotonic() + 90
-            while time.monotonic() < deadline:
-                port = win_running_port()
-                if port is not None:
-                    break
-                if proc.poll() is not None:
-                    break
-                time.sleep(0.5)
-            if port is None:
-                if proc.poll() is None:
-                    raise RuntimeError(
-                        "Mongrel Hub was installed, but it did not respond within 90 seconds.\n"
-                        "Check the Mongrel Hub window, or close it and open the desktop shortcut again."
-                    )
-                if WIN_ERROR_FLAG.exists():
-                    # The launched app already displayed the error.
-                    sys.exit(1)
-                raise RuntimeError("Mongrel Hub was installed, but the application stopped during startup.")
+        import launcher
+        requested = launcher.parse_port(os.getenv("MONGREL_PORT", "80"))
+        with launcher.launch_lock():
+            port = launcher.ensure_backend(requested, prepared=True)
+        launcher.open_client(port)
 
+        data_log = ROOT / "data" / "backend.log"
         lines = [
             "Mongrel Hub is installed and running.",
             "",
@@ -984,7 +957,7 @@ def win_install_entry():
         lines.extend([
             "",
             f"Launcher: {state['launcher']}",
-            "Close the Mongrel Hub window to stop the hub.",
+            f"Mongrel Hub runs in the background. Log: {data_log}",
         ])
         win_message("\n".join(lines), warning=not state.get("firewall"))
     except WinRepairRequired as repair:
@@ -1033,7 +1006,8 @@ def win_prepare_main():
     port = win_running_port()
     if port is not None:
         print(f"Mongrel Hub is already running at {win_url(port)}")
-        win_open_browser(port)
+        if os.getenv("MONGREL_BACKGROUND") != "1":
+            win_open_browser(port)
         sys.exit(0)
 
     try:
@@ -1079,10 +1053,21 @@ def win_bind(port):
             sock.set_inheritable(True)
             if candidate != port:
                 print(f"Port {port} is unavailable. Using port {candidate} instead.")
+            if os.getenv("MONGREL_BACKGROUND") == "1":
+                import launcher
+                launcher.record_runtime(candidate)
             return sock, candidate
         except OSError as e:
             errors.append(f"{candidate}: {e}")
             sock.close()
+            if candidate == port:
+                import launcher
+                existing = launcher.find_running(port)
+                if existing is not None:
+                    print(f"Mongrel Hub is already running at {launcher.hub_url(existing)}. No second backend started.")
+                    if os.getenv("MONGREL_BACKGROUND") != "1":
+                        launcher.open_client(existing)
+                    sys.exit(0)
     raise RuntimeError("Mongrel Hub could not open a local port.\n" + "\n".join(errors))
 
 
@@ -1107,6 +1092,8 @@ def win_serve(app, port, reload=False):
                 print(f"Mongrel Hub is running at {win_url(actual)}", flush=True)
                 for url in win_lan_urls(actual):
                     print(f"Other devices on your network: {url}", flush=True)
+                if os.getenv("MONGREL_BACKGROUND") == "1":
+                    return
                 print("Close this window to stop Mongrel Hub.", flush=True)
                 win_open_browser(actual)
                 return
@@ -1195,7 +1182,7 @@ def linux_install_desktop_launcher(home: Path, uid: int = None, gid: int = None)
     exec_cmd = str(launcher_sh) if launcher_sh.exists() else f"{VENV / 'bin/python'} {ROOT / 'main.py'}"
     launcher = f"""[Desktop Entry]
 Name=Mongrel Hub
-Comment=Start Mongrel Hub
+Comment=Open Mongrel Hub
 Exec={exec_cmd}
 Path={ROOT}
 Icon={icon}
@@ -1211,6 +1198,15 @@ StartupNotify=true
     app_file.write_text(launcher, encoding="utf-8")
     os.chmod(app_file, 0o755)
     written.append(app_file)
+
+    backend_exec = f"{exec_cmd} --backend" if launcher_sh.exists() else exec_cmd
+    backend_launcher = launcher.replace("Name=Mongrel Hub\n", "Name=Mongrel Hub Backend\n", 1)
+    backend_launcher = backend_launcher.replace("Comment=Open Mongrel Hub", "Comment=Start only the Mongrel Hub backend")
+    backend_launcher = backend_launcher.replace(f"Exec={exec_cmd}\n", f"Exec={backend_exec}\n", 1)
+    backend_file = app_dir / "mongrel-hub-backend.desktop"
+    backend_file.write_text(backend_launcher, encoding="utf-8")
+    os.chmod(backend_file, 0o755)
+    written.append(backend_file)
 
     desktop_dir = home / "Desktop"
     if desktop_dir.is_dir():
@@ -1391,11 +1387,27 @@ def linux_install_cli(argv=None) -> int:
     parser.add_argument("--uninstall-autostart", action="store_true", help="Remove user systemd autostart service")
     parser.add_argument("--system", action="store_true", help="Run elevated system setup (Avahi/mDNS, firewall, port 80 setcap)")
     parser.add_argument("--set-hostname", action="store_true", help="Opt-in with --system: rename this machine to 'mongrel-hub'")
+    parser.add_argument("--app", metavar="PATH", help="Save the Flutter desktop app path for the launcher")
+    parser.add_argument("--app-workdir", metavar="DIR", help="Working directory for --app")
     args = parser.parse_args(argv if argv is not None else [])
 
     if args.uninstall_autostart:
         linux_uninstall_autostart()
         return 0
+
+    if args.app_workdir and not args.app:
+        parser.error("--app-workdir requires --app")
+    if args.app:
+        import launcher
+        if is_admin():
+            uid, gid, home = _linux_real_user()
+            home = Path(home)
+            config = launcher.save_app_config(args.app, args.app_workdir, path=launcher.config_path(home))
+            for item in (config.parent, config):
+                os.chown(item, uid, gid)
+        else:
+            config = launcher.save_app_config(args.app, args.app_workdir)
+        print(f"Desktop app configuration: {config}")
 
     if not args.no_venv and not is_admin():
         linux_install_venv(reinstall=args.reinstall)

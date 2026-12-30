@@ -16,7 +16,11 @@ Mongrel Hub Linux launcher
 
 Usage: ./mongrel-hub.sh [option]
 
-  (no option)            Create/update the virtual environment, then start Mongrel Hub
+  (no option)            Reuse or start the background hub, then open the desktop app or browser
+  --backend              Start only the background backend (reuse it if already running)
+  --console              Run only the backend in this terminal, for debugging
+  --web                  Open the web dashboard instead of the Flutter desktop app
+  --dry-run              Show what would happen without starting anything
   --setup                Set up venv, dependencies, and desktop launcher, then exit
   --install-autostart    Install and enable a user systemd service (no root needed)
   --uninstall-autostart  Disable and remove the user systemd service
@@ -27,6 +31,8 @@ Usage: ./mongrel-hub.sh [option]
 Environment:
   SC_TELEMETRY_PASSPHRASE   Enables live Star Citizen telemetry.
   MONGREL_PORT              Port to request (default: 80, auto-falls back to 8000-8005).
+  MONGREL_HUB_APP           Path to the Flutter desktop app executable.
+  MONGREL_HUB_DRY_RUN       Set to 1 to show what would happen without starting anything.
 EOF
 }
 
@@ -78,6 +84,30 @@ if [ "$UNINSTALL_AUTOSTART" -eq 1 ]; then
   exec python3 "$SCRIPT_DIR/setup.py" --uninstall-autostart
 fi
 
+# Reusing an existing hub does not need to check or change the virtual environment.
+if [ "$SETUP_ONLY" -eq 0 ] && [ "$INSTALL_AUTOSTART" -eq 0 ]; then
+  set --
+  if [ "${#FORWARD[@]}" -gt 0 ]; then set -- "${FORWARD[@]}"; fi
+  DRY=0
+  if [ "${MONGREL_HUB_DRY_RUN:-0}" = 1 ]; then DRY=1; fi
+  for arg in "$@"; do
+    if [ "$arg" = "--dry-run" ]; then DRY=1; fi
+  done
+  if [ "$DRY" -eq 1 ]; then
+    exec python3 "$SCRIPT_DIR/launcher.py" --dry-run "$@"
+  fi
+  if [ "$REINSTALL" -eq 0 ]; then
+    if python3 "$SCRIPT_DIR/launcher.py" --check "$@" 2>/dev/null; then
+      exec python3 "$SCRIPT_DIR/launcher.py" "$@"
+    fi
+  elif [ "$REINSTALL" -eq 1 ]; then
+    if python3 "$SCRIPT_DIR/launcher.py" --check 2>/dev/null; then
+      echo "mongrel-hub: stop the running hub before reinstalling its environment." >&2
+      exit 1
+    fi
+  fi
+fi
+
 if [ ! -f "$REQ" ]; then
   echo "mongrel-hub: requirements.txt is missing next to the launcher." >&2
   exit 1
@@ -122,9 +152,8 @@ fi
 
 cd "$SCRIPT_DIR"
 export MONGREL_SKIP_SETUP=1
-echo "Starting Mongrel Hub (Ctrl+C to stop)..."
 if [ "${#FORWARD[@]}" -gt 0 ]; then
-  exec "$VENV_PY" "$SCRIPT_DIR/main.py" "${FORWARD[@]}"
+  exec "$VENV_PY" "$SCRIPT_DIR/launcher.py" "${FORWARD[@]}"
 else
-  exec "$VENV_PY" "$SCRIPT_DIR/main.py"
+  exec "$VENV_PY" "$SCRIPT_DIR/launcher.py"
 fi
