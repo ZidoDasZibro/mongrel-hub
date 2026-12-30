@@ -190,7 +190,7 @@ async def import_from_url(url: str = Body(..., embed=True)) -> Dict[str, Any]:
         # Do not follow redirects automatically so every hop can be re-checked by the SSRF guard.
         async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
             current = safe
-            for hop in range(3):
+            for _hop in range(3):
                 r = await client.get(current)
                 if r.status_code in (301, 302, 303, 307, 308):
                     loc = r.headers.get("location")

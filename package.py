@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Create a portable zip of Mongrel Hub (like CrowsNest)."""
 import zipfile
-import os
 from pathlib import Path
 
 ROOT = Path(__file__).parent

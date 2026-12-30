@@ -2,7 +2,6 @@
 Streamer mode and auto-update.
 """
 from fastapi import APIRouter, Body, Depends
-from typing import Dict
 import os
 import json
 from pathlib import Path

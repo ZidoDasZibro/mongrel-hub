@@ -839,7 +839,6 @@ def build_snapshot():
     runs = {}
     drops = []
     shared = []
-    location = None
     disconnected = False
 
     def run_for(mid):
@@ -882,8 +881,6 @@ def build_snapshot():
                 r["sources"].append("Game.log")
         elif k == "blueprint":
             drops.append(dict(e))
-        elif k == "location":
-            location = e
         elif k == "disconnect":
             disconnected = True
         elif k == "menu" and disconnected:
@@ -1184,18 +1181,18 @@ class Context:
                 needed.append(best)
             elif best["state"] == "unknown":
                 unknown.append(best)
-        for l in m["lockouts"]:
-            value = self.reps[l["track"]]["value"]
-            if override is not None and l["track"] in override:
-                value = override[l["track"]]
+        for lockout in m["lockouts"]:
+            value = self.reps[lockout["track"]]["value"]
+            if override is not None and lockout["track"] in override:
+                value = override[lockout["track"]]
             if value is None:
                 continue
-            t = self.cat["tracks"][l["track"]]
+            t = self.cat["tracks"][lockout["track"]]
             idx = rank_index(t, value)
-            lo = rank_index(t, l["min"]["min"]) if l.get("min") else 0
-            hi = rank_index(t, l["max"]["min"]) if l.get("max") and l["max"].get("name") else len(t["ranks"]) - 1
+            lo = rank_index(t, lockout["min"]["min"]) if lockout.get("min") else 0
+            hi = rank_index(t, lockout["max"]["min"]) if lockout.get("max") and lockout["max"].get("name") else len(t["ranks"]) - 1
             if lo <= idx <= hi:
-                blocked.append(f'SCMDB lists a reputation lockout for {track_label(self.cat, l["track"])} at your rank (approximate).')
+                blocked.append(f'SCMDB lists a reputation lockout for {track_label(self.cat, lockout["track"])} at your rank (approximate).')
         if m["legacy"]:
             blocked.append("Legacy contract; not listed among current SCMDB contracts.")
         for sc in m["scenarios"]:
@@ -1356,7 +1353,7 @@ class Context:
         view["location_count"] = len(m["locations"])
         view["destinations"] = m["destinations"][:8]
         view["rep"] = [{**r, "label": track_label(self.cat, r["track"])} for r in m["rep"]]
-        view["lockouts"] = [{**l, "label": track_label(self.cat, l["track"])} for l in m["lockouts"]]
+        view["lockouts"] = [{**lockout, "label": track_label(self.cat, lockout["track"])} for lockout in m["lockouts"]]
         view["linked_intros"] = m["linked_intros"][:5]
         view["history"] = {
             "accepted": st.get("accepted", 0), "completed": st.get("completed", 0),
@@ -1554,8 +1551,8 @@ def make_plan(bid, system=None):
             relevant.append(req["track"])
             for a in req.get("alternatives") or []:
                 relevant.append(a["track"])
-        for l in r["mission"]["lockouts"]:
-            relevant.append(l["track"])
+        for lockout in r["mission"]["lockouts"]:
+            relevant.append(lockout["track"])
     for r in routes:
         r.pop("_score", None)
     return {
@@ -1830,7 +1827,7 @@ def make_guidance(bid, system=None):
         steps.append("Pick one of the recommended reputation contracts: " + names + ".")
     else:
         steps.append(f'No accessible contract in the current data raises {faction} reputation; check the reputation tab for alternatives.')
-    steps.append(f'Complete the contracts, then click "Sync from logs" to refresh your inferred rank.')
+    steps.append('Complete the contracts, then click "Sync from logs" to refresh your inferred rank.')
     steps.append(f'Once you reach {out["required_rank"] or "the required rank"}, farm {m["title"]} for {b["name"]}.')
     out["steps"] = steps
     return out

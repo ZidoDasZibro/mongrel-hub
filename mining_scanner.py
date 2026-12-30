@@ -29,9 +29,7 @@ What this is for:
 
 import os
 import sys
-import time
 import requests
-from typing import Optional, Tuple
 
 try:
     import mss
@@ -73,7 +71,6 @@ CAPTURE_REGION = load_capture_region()
 
 def capture_and_ocr() -> str:
     with mss.mss() as sct:
-        monitor = sct.monitors[1]  # primary
         region = {
             "left": CAPTURE_REGION["left"],
             "top": CAPTURE_REGION["top"],

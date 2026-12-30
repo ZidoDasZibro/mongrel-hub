@@ -21,11 +21,9 @@ import sys
 import threading
 import time
 from urllib.request import urlopen, Request
-from urllib.error import URLError
 
 try:
     import tkinter as tk
-    from tkinter import font as tkfont
 except ImportError:
     print("tkinter is required (usually included with Python on Windows/Linux).")
     sys.exit(1)
