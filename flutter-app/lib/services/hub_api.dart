@@ -2,6 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../models/blueprint_farmer.dart';
+import 'hub_api_result.dart';
+
+export 'hub_api_result.dart';
 
 /// Talks to the local Mongrel Hub FastAPI backend (or central hub).
 class HubApi {
@@ -26,34 +29,59 @@ class HubApi {
         ...?_authHeaders,
       };
 
-  Future<Map<String, dynamic>> get(String path) async {
-    if (_closed) return {'error': 'Client closed'};
+  /// Shared JSON GET returning a typed [HubApiResult].
+  Future<HubApiResult<Map<String, dynamic>>> getResult(
+    String path, {
+    Map<String, String>? query,
+    Duration timeout = const Duration(seconds: 4),
+  }) async {
+    if (_closed) return const HubApiResult.fail(HubApiError('Client closed'));
     try {
-      final r = await _client
-          .get(Uri.parse('$baseUrl$path'), headers: _authHeaders)
-          .timeout(const Duration(seconds: 4));
-      if (r.statusCode == 200) {
-        final data = jsonDecode(r.body);
-        if (data is Map<String, dynamic>) return data;
-        if (data is List) return {'items': data};
-        return {'error': 'Unexpected response'};
+      var uri = Uri.parse('$baseUrl$path');
+      if (query != null && query.isNotEmpty) {
+        uri = uri.replace(queryParameters: query);
       }
-      return {'error': r.statusCode};
+      final r = await _client.get(uri, headers: _authHeaders).timeout(timeout);
+      dynamic data;
+      try {
+        data = jsonDecode(utf8.decode(r.bodyBytes));
+      } catch (_) {
+        data = null;
+      }
+      if (r.statusCode == 200) {
+        if (data is Map<String, dynamic>) return HubApiResult.ok(data);
+        if (data is List) return HubApiResult.ok({'items': data});
+        return const HubApiResult.fail(HubApiError('Unexpected response'));
+      }
+      final rawDetail = data is Map ? data['detail'] : null;
+      final detail = rawDetail is String
+          ? rawDetail
+          : rawDetail is Map && rawDetail['message'] != null
+              ? '${rawDetail['message']}'
+              : null;
+      return HubApiResult.fail(HubApiError(
+        detail ?? 'Request failed (${r.statusCode})',
+        statusCode: r.statusCode,
+        detail: detail,
+      ));
     } catch (e) {
-      return {'error': e.toString()};
+      return HubApiResult.fail(HubApiError(e.toString()));
     }
   }
 
-  /// Sends a JSON POST to the configured hub. Errors match [get].
-  Future<Map<String, dynamic>> post(String path,
-      [Map<String, dynamic>? body]) async {
-    if (_closed) return {'error': 'Client closed'};
+  /// Shared JSON POST returning a typed [HubApiResult].
+  Future<HubApiResult<Map<String, dynamic>>> postResult(
+    String path, [
+    Map<String, dynamic>? body,
+    Duration timeout = const Duration(seconds: 15),
+  ]) async {
+    if (_closed) return const HubApiResult.fail(HubApiError('Client closed'));
     try {
       final r = await _client
           .post(Uri.parse('$baseUrl$path'),
               headers: _jsonHeaders(),
               body: jsonEncode(body ?? <String, dynamic>{}))
-          .timeout(const Duration(seconds: 15));
+          .timeout(timeout);
       dynamic data;
       try {
         data = jsonDecode(utf8.decode(r.bodyBytes));
@@ -61,52 +89,45 @@ class HubApi {
         data = null;
       }
       if (r.statusCode >= 200 && r.statusCode < 300) {
-        if (data is Map<String, dynamic>) return data;
-        if (data is List) return {'items': data};
-        if (r.bodyBytes.isEmpty) return <String, dynamic>{};
-        return {'error': 'Unexpected response'};
+        if (data is Map<String, dynamic>) return HubApiResult.ok(data);
+        if (data is List) return HubApiResult.ok({'items': data});
+        if (r.bodyBytes.isEmpty) return HubApiResult.ok(<String, dynamic>{});
+        return const HubApiResult.fail(HubApiError('Unexpected response'));
       }
-      final detail = data is Map ? data['detail'] : null;
-      return {
-        'error': r.statusCode,
-        if (detail is String) 'detail': detail,
-      };
+      final rawDetail = data is Map ? data['detail'] : null;
+      final detail = rawDetail is String
+          ? rawDetail
+          : rawDetail is Map && rawDetail['message'] != null
+              ? '${rawDetail['message']}'
+              : null;
+      return HubApiResult.fail(HubApiError(
+        detail ?? 'Request failed (${r.statusCode})',
+        statusCode: r.statusCode,
+        detail: detail,
+      ));
     } catch (e) {
-      return {'error': e.toString()};
+      return HubApiResult.fail(HubApiError(e.toString()));
     }
+  }
+
+  Future<Map<String, dynamic>> get(String path) async {
+    final res = await getResult(path);
+    return res.isOk ? res.data! : res.error!.toLegacyMap();
+  }
+
+  /// Sends a JSON POST to the configured hub. Errors match [get].
+  Future<Map<String, dynamic>> post(String path,
+      [Map<String, dynamic>? body]) async {
+    final res = await postResult(path, body);
+    return res.isOk ? res.data! : res.error!.toLegacyMap();
   }
 
   /// Group and beacon reads may wait for the central hub before falling back.
   Future<Map<String, dynamic>> _getShared(String path,
       [Map<String, String>? query]) async {
-    if (_closed) return {'error': 'Client closed'};
-    try {
-      var uri = Uri.parse('$baseUrl$path');
-      if (query != null && query.isNotEmpty) {
-        uri = uri.replace(queryParameters: query);
-      }
-      final r = await _client
-          .get(uri, headers: _authHeaders)
-          .timeout(const Duration(seconds: 15));
-      dynamic data;
-      try {
-        data = jsonDecode(utf8.decode(r.bodyBytes));
-      } catch (_) {
-        data = null;
-      }
-      if (r.statusCode == 200) {
-        if (data is Map<String, dynamic>) return data;
-        if (data is List) return {'items': data};
-        return {'error': 'Unexpected response'};
-      }
-      final detail = data is Map ? data['detail'] : null;
-      return {
-        'error': r.statusCode,
-        if (detail is String) 'detail': detail,
-      };
-    } catch (e) {
-      return {'error': e.toString()};
-    }
+    final res = await getResult(path,
+        query: query, timeout: const Duration(seconds: 15));
+    return res.isOk ? res.data! : res.error!.toLegacyMap();
   }
 
   Future<Map<String, dynamic>> createGroup(String name, String leader) =>
@@ -242,7 +263,7 @@ class HubApi {
             : detail is Map && detail['message'] != null
                 ? '${detail['message']}'
                 : 'Request failed (${r.statusCode})';
-        throw BlueprintApiException(message);
+        throw BlueprintApiException(message, apiError: HubApiError(message, statusCode: r.statusCode, detail: message));
       }
       if (data is! Map<String, dynamic>) {
         throw const BlueprintApiException('Unexpected server response');
@@ -374,7 +395,8 @@ class HubApi {
 
 class BlueprintApiException implements Exception {
   final String message;
-  const BlueprintApiException(this.message);
+  final HubApiError? apiError;
+  const BlueprintApiException(this.message, {this.apiError});
   @override
   String toString() => message;
 }

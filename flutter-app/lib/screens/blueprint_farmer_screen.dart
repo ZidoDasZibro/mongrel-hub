@@ -7,6 +7,7 @@ import '../models/blueprint_farmer.dart';
 import '../services/hub_api.dart';
 import '../theme/mongrel_theme.dart';
 import '../widgets/cockpit_panel.dart';
+import '../widgets/blueprint_primitives.dart';
 
 part 'blueprint_farmer_details.dart';
 
