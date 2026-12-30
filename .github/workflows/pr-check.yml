@@ -122,6 +122,33 @@ jobs:
           print("Syntax checks passed.")
           PY
 
+      - name: Check for duplicate routes
+        run: |
+          venv/bin/python - <<'PY'
+          import sys
+          from collections import defaultdict
+          # Import the app without starting the server
+          import os
+          os.environ["MONGREL_SKIP_SETUP"] = "1"
+          # Minimal import path
+          sys.path.insert(0, ".")
+          from main import app
+          routes = defaultdict(list)
+          for route in app.routes:
+              if hasattr(route, "methods") and hasattr(route, "path"):
+                  for method in route.methods:
+                      if method not in ("HEAD", "OPTIONS"):
+                          key = (method, route.path)
+                          routes[key].append(getattr(route, "name", ""))
+          dups = {k: v for k, v in routes.items() if len(v) > 1}
+          if dups:
+              print("Duplicate routes found:")
+              for (method, path), names in sorted(dups.items()):
+                  print(f"  {method} {path} -> {names}")
+              sys.exit(1)
+          print("No duplicate routes.")
+          PY
+
       - name: Start hub and smoke-test routes
         run: |
           set -euo pipefail
