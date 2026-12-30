@@ -1,7 +1,7 @@
 # Mongrel Hub
 
 **Modular all-in-one community hub for Mongrel Horde** (Star Citizen org).  
-**Version 1.15.0**
+**Version 1.16.0**
 
 Cross-platform (Windows + Linux) FastAPI backend, browser UI, and Flutter app (desktop and Android).  
 Inspired by CrowsNest telemetry, VerseKit, and Spooner Systems.  
@@ -118,7 +118,7 @@ Requires Python 3.10+.
 
 ### One-step installer (Windows)
 
-1. Download `mongrel-hub-v0.2.0-windows.zip` from [Releases](https://github.com/ZidoDasZibro/mongrel-hub/releases/latest), or clone this repository.
+1. Open the [Releases page](https://github.com/ZidoDasZibro/mongrel-hub/releases) and download the Windows backend archive `mongrel-hub-v<version>-windows.zip` (for v1.16.0: [`mongrel-hub-v1.16.0-windows.zip`](https://github.com/ZidoDasZibro/mongrel-hub/releases/download/v1.16.0/mongrel-hub-v1.16.0-windows.zip)), or clone this repository. Do not use `mongrel-hub-flutter-windows-x64.zip` for this step; that file is only the desktop app (see below).
 2. Right-click the downloaded ZIP file and choose **Extract All**. Extract it to a writable folder, such as a folder in your user profile.
 3. Open the extracted folder and double-click **Install Mongrel Hub.bat**.
 
@@ -134,7 +134,7 @@ Later, double-click the **Mongrel Hub** Desktop shortcut. To repair an installat
 
 ### Portable release archive (Linux — includes Flutter desktop app)
 
-Download `mongrel-hub-v0.2.0-linux.tar.gz` from [Releases](https://github.com/ZidoDasZibro/mongrel-hub/releases/latest), extract it, and run:
+Open the [Releases page](https://github.com/ZidoDasZibro/mongrel-hub/releases) and download the Linux archive `mongrel-hub-v<version>-linux.tar.gz` (for v1.16.0: [`mongrel-hub-v1.16.0-linux.tar.gz`](https://github.com/ZidoDasZibro/mongrel-hub/releases/download/v1.16.0/mongrel-hub-v1.16.0-linux.tar.gz)), extract it (`tar xzf mongrel-hub-v1.16.0-linux.tar.gz`), `cd` into the extracted folder, and run:
 
 ```bash
 ./mongrel-hub.sh       # starts or reuses the background hub and opens the app (creates venv on first run)
@@ -143,9 +143,15 @@ Download `mongrel-hub-v0.2.0-linux.tar.gz` from [Releases](https://github.com/Zi
 
 `mongrel-hub-app.sh` uses software rendering by default (`--gpu` opts into hardware OpenGL).
 
+The desktop app finds the local hub on its own on first launch (it checks ports 80 and 8000-8005). If it does not connect, open **Hub Connection** in the app and press **Auto-detect**, or enter the hub address shown at startup.
+
 ### Windows Flutter desktop app
 
-Download `mongrel-hub-flutter-windows-x64.zip` from [Releases](https://github.com/ZidoDasZibro/mongrel-hub/releases/latest) (built automatically by GitHub Actions), extract it into the **flutter-windows** folder inside your Mongrel Hub folder. The **Mongrel Hub** shortcut then opens the desktop app automatically. To build from source instead, see `flutter-app/README.md`.
+Install the Windows backend first (see above). Then download [`mongrel-hub-flutter-windows-x64.zip`](https://github.com/ZidoDasZibro/mongrel-hub/releases/latest/download/mongrel-hub-flutter-windows-x64.zip) from the latest release (built automatically by GitHub Actions) and extract its contents into a **flutter-windows** folder inside your Mongrel Hub folder, so that `flutter-windows\mongrel_hub.exe` exists. The **Mongrel Hub** shortcut then opens the desktop app automatically. To build from source instead, see `flutter-app/README.md`.
+
+On first launch the desktop app looks for the local hub automatically. If it does not connect, open **Hub Connection** and press **Auto-detect**.
+
+Each release also includes `SHA256SUMS.txt` so you can verify downloads (`sha256sum -c SHA256SUMS.txt` on Linux, `Get-FileHash` in PowerShell on Windows).
 
 ### One-step installer (Linux, from git checkout)
 
