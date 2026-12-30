@@ -77,7 +77,7 @@ Future<String?> discoverLocalHubUrl({
         final r = await c.get(Uri.parse('$base/api/health')).timeout(timeout);
         if (r.statusCode == 200) {
           final data = jsonDecode(utf8.decode(r.bodyBytes));
-          if (data is Map && data['status'] == 'ok') {
+          if (data is Map && (data['ok'] == true || data['status'] == 'ok')) {
             return base;
           }
         }
