@@ -140,7 +140,7 @@ void main() {
       () async {
     final client = MockClient((req) async {
       if (req.url.toString() == 'http://127.0.0.1:8000/api/health') {
-        return http.Response('{"status":"ok","version":"1.16.0"}', 200);
+        return http.Response('{"ok":true,"version":"1.16.0"}', 200);
       }
       return http.Response('offline', 503);
     });
@@ -157,7 +157,7 @@ void main() {
       (tester) async {
     final client = MockClient((req) async {
       if (req.url.toString() == 'http://127.0.0.1:8002/api/health') {
-        return http.Response('{"status":"ok"}', 200);
+        return http.Response('{"ok":true,"version":"1.16.0"}', 200);
       }
       return http.Response('offline', 503);
     });
