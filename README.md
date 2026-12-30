@@ -1,7 +1,7 @@
 # Mongrel Hub
 
 **Modular all-in-one community hub for Mongrel Horde** (Star Citizen org).  
-**Version 1.16.0**
+**Version 1.16.1**
 
 Cross-platform (Windows + Linux) FastAPI backend, browser UI, and Flutter app (desktop and Android).  
 Inspired by CrowsNest telemetry, VerseKit, and Spooner Systems.  
@@ -118,7 +118,7 @@ Requires Python 3.10+.
 
 ### One-step installer (Windows)
 
-1. Open the [Releases page](https://github.com/ZidoDasZibro/mongrel-hub/releases) and download the Windows backend archive `mongrel-hub-v<version>-windows.zip` (for v1.16.0: [`mongrel-hub-v1.16.0-windows.zip`](https://github.com/ZidoDasZibro/mongrel-hub/releases/download/v1.16.0/mongrel-hub-v1.16.0-windows.zip)), or clone this repository. Do not use `mongrel-hub-flutter-windows-x64.zip` for this step; that file is only the desktop app (see below).
+1. Open the [Releases page](https://github.com/ZidoDasZibro/mongrel-hub/releases) and download the Windows backend archive `mongrel-hub-v<version>-windows.zip` (for v1.16.1: [`mongrel-hub-v1.16.1-windows.zip`](https://github.com/ZidoDasZibro/mongrel-hub/releases/download/v1.16.1/mongrel-hub-v1.16.1-windows.zip)), or clone this repository. Do not use `mongrel-hub-flutter-windows-x64.zip` for this step; that file is only the desktop app (see below).
 2. Right-click the downloaded ZIP file and choose **Extract All**. Extract it to a writable folder, such as a folder in your user profile.
 3. Open the extracted folder and double-click **Install Mongrel Hub.bat**.
 
@@ -134,7 +134,7 @@ Later, double-click the **Mongrel Hub** Desktop shortcut. To repair an installat
 
 ### Portable release archive (Linux — includes Flutter desktop app)
 
-Open the [Releases page](https://github.com/ZidoDasZibro/mongrel-hub/releases) and download the Linux archive `mongrel-hub-v<version>-linux.tar.gz` (for v1.16.0: [`mongrel-hub-v1.16.0-linux.tar.gz`](https://github.com/ZidoDasZibro/mongrel-hub/releases/download/v1.16.0/mongrel-hub-v1.16.0-linux.tar.gz)), extract it (`tar xzf mongrel-hub-v1.16.0-linux.tar.gz`), `cd` into the extracted folder, and run:
+Open the [Releases page](https://github.com/ZidoDasZibro/mongrel-hub/releases) and download the Linux archive `mongrel-hub-v<version>-linux.tar.gz` (for v1.16.1: [`mongrel-hub-v1.16.1-linux.tar.gz`](https://github.com/ZidoDasZibro/mongrel-hub/releases/download/v1.16.1/mongrel-hub-v1.16.1-linux.tar.gz)), extract it (`tar xzf mongrel-hub-v1.16.1-linux.tar.gz`), `cd` into the extracted folder, and run:
 
 ```bash
 ./mongrel-hub.sh       # starts or reuses the background hub and opens the app (creates venv on first run)

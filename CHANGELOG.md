@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.16.1 (2026-12-30)
+
+Codebase polish round ahead of org-member testing (no user-visible behavior changes).
+
+### Changes
+- **Router prefixes & CI guard:** Mounted `mining_advice` on `/api/mining-advice` and `starter_layouts` on `/api/starter-layouts` while keeping all `/api/mining/*` and `/api/layout/*` paths permanently; added a CI duplicate-route check covering all 149 endpoints.
+- **Exception logging:** Logged previously swallowed failures in `modules/lookup.py` (warning + optional `unavailable` list) and `modules/live_map.py` (rate-limited warnings for central/push/key errors, debug for local fallbacks).
+- **Single version source:** Unified backend `VERSION` across FastAPI, `/api/health`, and `/api/status`; web header now reads `/api/health`; added a Flutter test enforcing `appVersion` / `pubspec.yaml` sync.
+- **Startup logger & late-import docs:** Replaced `main.py` startup prints with a `mongrel_hub.startup` logger (quietable via `MONGREL_QUIET=1` or `MONGREL_LOG_LEVEL`) and documented late-import sites across backend modules.
+- **Flutter polish:** Added shared `HubApiResult<T>` / `HubApiError` backing `HubApi` calls and extracted `TacticalMapPainter` and reusable blueprint UI primitives (`BlueprintDisclosure`, etc.) into `flutter-app/lib/widgets/`.
+- **Static web split:** Split `static/app.js` into four sequential classic panel scripts (`app.js`, `app-mining.js`, `app-org.js`, `app-groups.js`) with cache-busting and CI smoke checks.
+
+
 ## 1.16.0 (2026-12-30)
 
 First stabilization release ready for org-member testing.
