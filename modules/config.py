@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 from modules.org import require_permission
+from modules.storage import atomic_write_json
 
 router = APIRouter()
 
@@ -44,7 +45,7 @@ def load_prefs() -> Dict:
     }
 
 def save_prefs(data: Dict):
-    PREFS_FILE.write_text(json.dumps(data, indent=2))
+    atomic_write_json(PREFS_FILE, data)
 
 PREFS = load_prefs()
 

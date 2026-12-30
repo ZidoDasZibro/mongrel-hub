@@ -3,6 +3,7 @@ from typing import Optional, List, Dict
 import json
 import os
 from pathlib import Path
+from modules.storage import atomic_write_json
 import math
 
 router = APIRouter()
@@ -25,7 +26,7 @@ def load_lanes() -> List[Dict]:
     return []
 
 def save_lanes(lanes: List[Dict]):
-    LANES_FILE.write_text(json.dumps(lanes, indent=2))
+    atomic_write_json(LANES_FILE, lanes)
 
 LANES = load_lanes()
 

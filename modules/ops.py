@@ -6,6 +6,7 @@ from typing import Dict, List
 import json
 import os
 from pathlib import Path
+from modules.storage import atomic_write_json
 from datetime import datetime
 from modules.org import require_permission
 
@@ -32,7 +33,7 @@ def load_json(path: Path, default):
     return default
 
 def save_json(path: Path, data):
-    path.write_text(json.dumps(data, indent=2))
+    atomic_write_json(path, data)
 
 RANKS = load_json(RANKS_FILE, DEFAULT_RANKS)
 OPS = load_json(OPS_FILE, [])

@@ -3,6 +3,7 @@ from typing import Optional, List, Dict
 import json
 import os
 from pathlib import Path
+from modules.storage import atomic_write_json
 
 router = APIRouter()
 
@@ -30,7 +31,7 @@ def load_rs() -> Dict:
     return DEFAULT_RS.copy()
 
 def save_rs(data: Dict):
-    RS_FILE.write_text(json.dumps(data, indent=2))
+    atomic_write_json(RS_FILE, data)
 
 def load_blueprints() -> List[Dict]:
     if BLUEPRINTS_FILE.exists():
@@ -41,7 +42,7 @@ def load_blueprints() -> List[Dict]:
     return []
 
 def save_blueprints(data: List[Dict]):
-    BLUEPRINTS_FILE.write_text(json.dumps(data, indent=2))
+    atomic_write_json(BLUEPRINTS_FILE, data)
 
 RS_MAP = load_rs()
 BLUEPRINTS = load_blueprints()
@@ -87,7 +88,7 @@ def load_hold() -> List[Dict]:
     return []
 
 def save_hold(data: List[Dict]):
-    HOLD_FILE.write_text(json.dumps(data, indent=2))
+    atomic_write_json(HOLD_FILE, data)
 
 def load_refinery() -> List[Dict]:
     if REFINERY_FILE.exists():
@@ -98,7 +99,7 @@ def load_refinery() -> List[Dict]:
     return []
 
 def save_refinery(data: List[Dict]):
-    REFINERY_FILE.write_text(json.dumps(data, indent=2))
+    atomic_write_json(REFINERY_FILE, data)
 
 HOLD = load_hold()
 REFINERY = load_refinery()

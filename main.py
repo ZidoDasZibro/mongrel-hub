@@ -96,13 +96,19 @@ if __name__ == "__main__":
         print(f"Setup check skipped: {e}")
 
     # Now import and run the app
+    from contextlib import asynccontextmanager
     from fastapi import FastAPI, Request
     from fastapi.staticfiles import StaticFiles
     from fastapi.responses import HTMLResponse
     import uvicorn
     from modules import telemetry, fleet, map_module, mining, org, inventory, config, live_map, systems, hologram, ops, refinery, extras, scanner_router
 
-    app = FastAPI(title="Mongrel Hub", version="1.15.0")
+    @asynccontextmanager
+    async def _lifespan(_app):
+        yield
+        await telemetry.shutdown()
+
+    app = FastAPI(title="Mongrel Hub", version="1.15.0", lifespan=_lifespan)
 
     app.include_router(telemetry.router, prefix="/api/telemetry", tags=["telemetry"])
     app.include_router(fleet.router, prefix="/api/fleet", tags=["fleet"])

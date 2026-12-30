@@ -4,6 +4,7 @@ import json
 import os
 import httpx
 from pathlib import Path
+from modules.storage import atomic_write_json
 
 router = APIRouter()
 
@@ -20,7 +21,7 @@ def load_inventory() -> List[Dict]:
     return []
 
 def save_inventory(data: List[Dict]):
-    INVENTORY_FILE.write_text(json.dumps(data, indent=2))
+    atomic_write_json(INVENTORY_FILE, data)
 
 INVENTORY = load_inventory()
 
@@ -43,7 +44,7 @@ def load_wanted() -> List[Dict]:
     return []
 
 def save_wanted(data: List[Dict]):
-    WANTED_FILE.write_text(json.dumps(data, indent=2))
+    atomic_write_json(WANTED_FILE, data)
 
 WANTED = load_wanted()
 

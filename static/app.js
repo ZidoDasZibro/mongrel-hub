@@ -132,29 +132,38 @@ fetch("/api/config/").then(r => r.json()).then(p => {
 
 // Hold / Refinery forms
 async function loadHold() {
-    const r = await fetch("/api/mining/hold");
-    if (!r.ok) return;
-    const d = await r.json();
-    const el = document.getElementById("hold-list");
-    if (el) el.innerHTML = (d.hold || []).map(h => `${escapeHtml(h.ore || h.name || "")}: ${escapeHtml(h.amount || h.quantity || 1)}`).join("<br>") || "Empty";
+    try {
+        const r = await fetch("/api/mining/hold");
+        if (!r.ok) return;
+        const d = await r.json();
+        const el = document.getElementById("hold-list");
+        if (el) el.innerHTML = (d.hold || []).map(h => `${escapeHtml(h.ore || h.name || "")}: ${escapeHtml(h.amount || h.quantity || 1)}`).join("<br>") || "Empty";
+    } catch (e) {}
 }
-async function loadRefinery() {
-    const r = await fetch("/api/mining/refinery");
-    if (!r.ok) return;
-    const d = await r.json();
-    const el = document.getElementById("refinery-list");
-    if (el) el.innerHTML = (d.jobs || []).map(j => `${escapeHtml(j.ore || "")} ${escapeHtml(j.amount || "")} — ${j.remaining_seconds != null ? escapeHtml(Math.round(j.remaining_seconds) + "s") : "done"}`).join("<br>") || "None";
+async function loadRefineryJobs() {
+    try {
+        const r = await fetch("/api/mining/refinery");
+        if (!r.ok) return;
+        const d = await r.json();
+        const el = document.getElementById("refinery-jobs-list");
+        if (el) el.innerHTML = (d.jobs || []).map(j => `${escapeHtml(j.ore || "")} ${escapeHtml(j.amount || "")} — ${j.remaining_seconds != null ? escapeHtml(Math.round(j.remaining_seconds) + "s") : "done"}`).join("<br>") || "None";
+    } catch (e) {}
 }
 document.getElementById("hold-form")?.addEventListener("submit", async e => {
     e.preventDefault();
     const ore = document.getElementById("hold-ore").value.trim();
     const amt = parseFloat(document.getElementById("hold-amt").value) || 1;
     if (!ore) return;
-    const cur = await (await fetch("/api/mining/hold")).json();
-    const items = [...(cur.hold || []), { ore, amount: amt }];
-    await fetch("/api/mining/hold", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(items) });
-    loadHold();
-    e.target.reset();
+    try {
+        const curResp = await fetch("/api/mining/hold");
+        const cur = curResp.ok ? await curResp.json() : {};
+        const items = [...(cur.hold || []), { ore, amount: amt }];
+        const r = await fetch("/api/mining/hold", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify(items) });
+        if (r.ok) {
+            loadHold();
+            e.target.reset();
+        }
+    } catch (e) {}
 });
 document.getElementById("refinery-form")?.addEventListener("submit", async e => {
     e.preventDefault();
@@ -162,11 +171,15 @@ document.getElementById("refinery-form")?.addEventListener("submit", async e => 
     const amt = parseFloat(document.getElementById("ref-amt").value) || 0;
     const eta = parseFloat(document.getElementById("ref-eta").value) || 0;
     if (!ore) return;
-    await fetch("/api/mining/refinery", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ ore, amount: amt, eta_seconds: eta }) });
-    loadRefinery();
-    e.target.reset();
+    try {
+        const r = await fetch("/api/mining/refinery", { method: "POST", headers: {"Content-Type":"application/json"}, body: JSON.stringify({ ore, amount: amt, eta_seconds: eta }) });
+        if (r.ok) {
+            loadRefineryJobs();
+            e.target.reset();
+        }
+    } catch (e) {}
 });
-loadHold(); loadRefinery();
+loadHold(); loadRefineryJobs();
 setInterval(loadRefinery, 15000);
 async function loadLiveMap() {
     const membersEl = document.getElementById("live-members");
@@ -351,17 +364,20 @@ document.getElementById("save-voice")?.addEventListener("click", async () => {
     document.getElementById("voice-result").textContent = d.saved ? "Voice saved." : "Failed";
 });
 async function loadFleet() {
-    const r = await fetch("/api/fleet/org");
-    if (!r.ok) return;
-    const d = await r.json();
-    const el = document.getElementById("fleet-totals");
-    if (d.fleet && Object.keys(d.fleet).length) {
-        el.innerHTML = Object.entries(d.fleet)
-            .map(([ship, count]) => `<div class="stat"><span>${escapeHtml(ship)}</span><strong>${escapeHtml(count)}</strong></div>`)
-            .join("");
-    } else {
-        el.textContent = "No ships imported yet. Upload a fleetview.json.";
-    }
+    try {
+        const r = await fetch("/api/fleet/org");
+        if (!r.ok) return;
+        const d = await r.json();
+        const el = document.getElementById("fleet-totals");
+        if (!el) return;
+        if (d.fleet && Object.keys(d.fleet).length) {
+            el.innerHTML = Object.entries(d.fleet)
+                .map(([ship, count]) => `<div class="stat"><span>${escapeHtml(ship)}</span><strong>${escapeHtml(count)}</strong></div>`)
+                .join("");
+        } else {
+            el.textContent = "No ships imported yet. Upload a fleetview.json.";
+        }
+    } catch (e) {}
 }
 loadFleet();
 

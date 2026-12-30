@@ -5,6 +5,7 @@ from fastapi import APIRouter, Body, Depends
 import os
 import json
 from pathlib import Path
+from modules.storage import atomic_write_json
 from modules.org import require_permission
 
 router = APIRouter()
@@ -21,7 +22,7 @@ def load_prefs():
     return {}
 
 def save_prefs(p):
-    PREFS_FILE.write_text(json.dumps(p, indent=2))
+    atomic_write_json(PREFS_FILE, p)
 
 @router.get("/streamer")
 async def get_streamer(session=Depends(require_permission("view_inventory"))):
