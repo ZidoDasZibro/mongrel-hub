@@ -167,49 +167,118 @@ document.getElementById("refinery-form")?.addEventListener("submit", async e => 
 loadHold(); loadRefinery();
 setInterval(loadRefinery, 15000);
 async function loadLiveMap() {
-    const r = await fetch("/api/live-map/live");
-    const d = await r.json();
     const membersEl = document.getElementById("live-members");
     const snaresEl = document.getElementById("live-snares");
+    const jumpEl = document.getElementById("live-jump-path");
+    const svg = document.getElementById("map-svg");
+    let d;
+    try {
+        const r = await fetch("/api/live-map/live");
+        if (!r.ok) {
+            if (membersEl) membersEl.textContent = "Live map unavailable (HTTP " + r.status + ").";
+            if (jumpEl) { jumpEl.textContent = ""; jumpEl.style.display = "none"; }
+            return;
+        }
+        d = await r.json();
+    } catch (err) {
+        if (membersEl) membersEl.textContent = "Live map request failed.";
+        if (jumpEl) { jumpEl.textContent = ""; jumpEl.style.display = "none"; }
+        return;
+    }
 
     // Text lists
     if (d.members && d.members.length) {
-        membersEl.innerHTML = "<strong>Members</strong><br>" + d.members.map(m => 
-            `<div class="stat"><span>${m.name || m.id}</span><strong>${m.ship || "—"}</strong></div>
-             <div class="note">${m.system || ""} ${m.body || ""} | x:${m.x ?? "—"} y:${m.y ?? "—"}</div>`
+        membersEl.innerHTML = "<strong>Members</strong><br>" + d.members.map(m =>
+            `<div class="stat"><span>${escapeHtml(m.name || m.id)}</span><strong>${escapeHtml(m.ship || "—")}</strong></div>
+             <div class="note">${escapeHtml(m.system || "")} ${escapeHtml(m.body || "")} | x:${escapeHtml(m.x ?? "—")} y:${escapeHtml(m.y ?? "—")}</div>`
         ).join("");
     } else {
         membersEl.textContent = d.note || "No live members.";
     }
 
     if (d.snares && d.snares.length) {
-        snaresEl.innerHTML = "<strong>Snare Fields</strong><br>" + d.snares.map(s => 
-            `<div class="stat"><span>${s.name || "Lane"}</span><strong>${s.outside_comm ? "Outside comm" : "Inside range"}</strong></div>
-             <div class="note">x:${s.position.x} y:${s.position.y} z:${s.position.z ?? "—"} | radius ${s.radius_km} km</div>`
+        snaresEl.innerHTML = "<strong>Snare Fields</strong><br>" + d.snares.map(s =>
+            `<div class="stat"><span>${escapeHtml(s.name || "Lane")}</span><strong>${s.outside_comm ? "Outside comm" : "Inside range"}</strong></div>
+             <div class="note">x:${escapeHtml(s.position?.x)} y:${escapeHtml(s.position?.y)} z:${escapeHtml(s.position?.z ?? "—")} | radius ${escapeHtml(s.radius_km)} km</div>`
         ).join("");
     } else {
         snaresEl.textContent = "No saved snare lanes yet.";
     }
 
+    const jp = d.jump_path;
+    const hasJumpPath = Boolean(
+        jp && jp.from && jp.to &&
+        jp.from.x != null && jp.from.y != null &&
+        jp.to.x != null && jp.to.y != null &&
+        Number.isFinite(Number(jp.from.x)) && Number.isFinite(Number(jp.from.y)) &&
+        Number.isFinite(Number(jp.to.x)) && Number.isFinite(Number(jp.to.y))
+    );
+
+    if (jumpEl) {
+        if (hasJumpPath) {
+            const label = jp.name || jp.note || "Nearest snare";
+            const distText = jp.distance != null && Number.isFinite(Number(jp.distance))
+                ? ` (${Math.round(Number(jp.distance))} km)`
+                : "";
+            jumpEl.innerHTML =
+                `<span style="display:inline-block;width:16px;border-top:2px dashed #38bdf8;vertical-align:middle;margin-right:4px;"></span>` +
+                `<span>Jump path</span> · ` +
+                `<span style="color:#ef4444;font-weight:700;">◆</span> ` +
+                `<strong>${escapeHtml(label)}</strong>${escapeHtml(distText)}`;
+            jumpEl.style.display = "block";
+        } else {
+            jumpEl.textContent = "";
+            jumpEl.style.display = "none";
+        }
+    }
+
     // Simple relative SVG (normalized positions)
-    const svg = document.getElementById("map-svg");
-    if (svg && (d.members?.length || d.snares?.length)) {
-        const pts = [...(d.members || []), ...(d.snares || []).map(s => ({...s.position, type: "snare", name: s.name}))];
-        const xs = pts.map(p => p.x).filter(v => v != null);
-        const ys = pts.map(p => p.y).filter(v => v != null);
-        if (xs.length && ys.length) {
-            const minX = Math.min(...xs), maxX = Math.max(...xs);
-            const minY = Math.min(...ys), maxY = Math.max(...ys);
-            const rangeX = maxX - minX || 1, rangeY = maxY - minY || 1;
-            const circles = pts.map(p => {
-                if (p.x == null || p.y == null) return "";
-                const cx = 20 + ((p.x - minX) / rangeX) * 160;
-                const cy = 20 + ((p.y - minY) / rangeY) * 100;
-                const color = p.type === "snare" ? "#f59e0b" : "#7dd3fc";
-                const r = p.type === "snare" ? 8 : 4;
-                return `<circle cx="${cx}" cy="${cy}" r="${r}" fill="${color}" opacity="0.8"><title>${p.name || p.id || "point"}</title></circle>`;
-            }).join("");
-            svg.innerHTML = `<rect width="200" height="140" fill="none" stroke="#1e293b"/>${circles}`;
+    if (svg) {
+        if (d.members?.length || d.snares?.length || hasJumpPath) {
+            const pts = [
+                ...(d.members || []),
+                ...(d.snares || []).map(s => ({...(s.position || {}), type: "snare", name: s.name})),
+            ];
+            if (hasJumpPath) {
+                pts.push({x: Number(jp.from.x), y: Number(jp.from.y), type: "jp_origin"});
+                pts.push({x: Number(jp.to.x), y: Number(jp.to.y), type: "jp_target"});
+            }
+            const xs = pts.map(p => Number(p.x)).filter(Number.isFinite);
+            const ys = pts.map(p => Number(p.y)).filter(Number.isFinite);
+            if (xs.length && ys.length) {
+                const minX = Math.min(...xs), maxX = Math.max(...xs);
+                const minY = Math.min(...ys), maxY = Math.max(...ys);
+                const rangeX = maxX - minX || 1, rangeY = maxY - minY || 1;
+                const projX = v => 20 + ((Number(v) - minX) / rangeX) * 160;
+                const projY = v => 20 + ((Number(v) - minY) / rangeY) * 100;
+
+                const circles = pts
+                    .filter(p => p.type !== "jp_origin" && p.type !== "jp_target" && p.x != null && p.y != null)
+                    .map(p => {
+                        const cx = projX(p.x);
+                        const cy = projY(p.y);
+                        const color = p.type === "snare" ? "#f59e0b" : "#7dd3fc";
+                        const rad = p.type === "snare" ? 8 : 4;
+                        return `<circle cx="${cx}" cy="${cy}" r="${rad}" fill="${color}" opacity="0.8"><title>${escapeHtml(p.name || p.id || "point")}</title></circle>`;
+                    }).join("");
+
+                let jpMarkup = "";
+                if (hasJumpPath) {
+                    const x1 = projX(jp.from.x), y1 = projY(jp.from.y);
+                    const x2 = projX(jp.to.x), y2 = projY(jp.to.y);
+                    const title = escapeHtml(jp.name || jp.note || "Nearest snare");
+                    const diamond = `${x2},${y2 - 6} ${x2 + 6},${y2} ${x2},${y2 + 6} ${x2 - 6},${y2}`;
+                    jpMarkup =
+                        `<line class="jump-path-line" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#38bdf8" stroke-width="2" stroke-dasharray="4 3" opacity="0.95"><title>Jump path: ${title}</title></line>` +
+                        `<circle class="nearest-snare-ring" cx="${x2}" cy="${y2}" r="10" fill="none" stroke="#ef4444" stroke-width="1.5" opacity="0.85"/>` +
+                        `<polygon class="nearest-snare-marker" points="${diamond}" fill="#ef4444" stroke="#ffffff" stroke-width="1"><title>Nearest snare: ${title}</title></polygon>`;
+                }
+                svg.innerHTML = `<rect width="200" height="140" fill="none" stroke="#1e293b"/>${circles}${jpMarkup}`;
+            } else {
+                svg.innerHTML = "";
+            }
+        } else {
+            svg.innerHTML = "";
         }
     }
 }
