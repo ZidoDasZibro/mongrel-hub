@@ -65,43 +65,13 @@ def ensure_setup():
             pass
         print("First launch (Linux): starting without root. For optional port 80 / mDNS setup run 'python3 install.py --system', or './mongrel-hub.sh --install-autostart' for login autostart.")
 
-if __name__ == "__main__":
-    # Windows: report startup and import errors even when no console is attached.
-    if IS_WINDOWS:
-        try:
-            import setup as _windows_setup
-        except Exception as error:
-            import ctypes
-            ctypes.windll.user32.MessageBoxW(
-                None, "Mongrel Hub could not load setup.py. Extract the entire ZIP file and try again.\n\n" + str(error),
-                "Mongrel Hub", 0x10 | 0x10000 | 0x40000)
-            sys.exit(1)
-
-        def _windows_excepthook(kind, value, tb):
-            try:
-                raise value.with_traceback(tb)
-            except BaseException:
-                _windows_setup.win_report_exception()
-
-        sys.excepthook = _windows_excepthook
-
-    # Bootstrap venv before any heavy imports
-    if bootstrap():
-        sys.exit(0)
-
-    # System setup (mDNS, port 80, launcher)
-    try:
-        if not IS_WINDOWS:  # Windows bootstrap already completed setup.
-            ensure_setup()
-    except Exception as e:
-        print(f"Setup check skipped: {e}")
-
+def create_app():
+    """Create and configure the FastAPI application without starting uvicorn."""
     # Now import and run the app
     from contextlib import asynccontextmanager
     from fastapi import FastAPI, Request
     from fastapi.staticfiles import StaticFiles
     from fastapi.responses import HTMLResponse
-    import uvicorn
     from modules import telemetry, fleet, map_module, mining, org, inventory, config, live_map, systems, hologram, ops, refinery, extras, scanner_router
 
     @asynccontextmanager
@@ -205,6 +175,42 @@ if __name__ == "__main__":
             "client_ip": host,
             "note": "Open http://mongrel-hub.local from any device on the network."
         }
+
+    return app
+
+if __name__ == "__main__":
+    # Windows: report startup and import errors even when no console is attached.
+    if IS_WINDOWS:
+        try:
+            import setup as _windows_setup
+        except Exception as error:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(
+                None, "Mongrel Hub could not load setup.py. Extract the entire ZIP file and try again.\n\n" + str(error),
+                "Mongrel Hub", 0x10 | 0x10000 | 0x40000)
+            sys.exit(1)
+
+        def _windows_excepthook(kind, value, tb):
+            try:
+                raise value.with_traceback(tb)
+            except BaseException:
+                _windows_setup.win_report_exception()
+
+        sys.excepthook = _windows_excepthook
+
+    # Bootstrap venv before any heavy imports
+    if bootstrap():
+        sys.exit(0)
+
+    # System setup (mDNS, port 80, launcher)
+    try:
+        if not IS_WINDOWS:  # Windows bootstrap already completed setup.
+            ensure_setup()
+    except Exception as e:
+        print(f"Setup check skipped: {e}")
+
+    import uvicorn
+    app = create_app()
 
     import argparse
     import socket as _socket

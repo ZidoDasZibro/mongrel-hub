@@ -125,28 +125,38 @@ jobs:
       - name: Check for duplicate routes
         run: |
           venv/bin/python - <<'PY'
-          import sys
+          import os, sys
           from collections import defaultdict
-          # Import the app without starting the server
-          import os
           os.environ["MONGREL_SKIP_SETUP"] = "1"
-          # Minimal import path
           sys.path.insert(0, ".")
-          from main import app
+          from main import create_app
+          app = create_app()
+          def iter_routes(routes, prefix=""):
+              for r in routes:
+                  if hasattr(r, "effective_route_contexts"):
+                      for ctx in r.effective_route_contexts():
+                          route = getattr(ctx, "route", ctx)
+                          path = getattr(ctx, "full_path", None) or getattr(ctx, "path", None) or getattr(route, "path", "")
+                          methods = getattr(route, "methods", None) or set()
+                          yield methods, path, getattr(route, "name", "")
+                  elif hasattr(r, "original_router"):
+                      p = getattr(getattr(r, "include_context", None), "prefix", "") or ""
+                      yield from iter_routes(r.original_router.routes, prefix + p)
+                  elif hasattr(r, "methods") and hasattr(r, "path"):
+                      yield r.methods, prefix + r.path, getattr(r, "name", "")
           routes = defaultdict(list)
-          for route in app.routes:
-              if hasattr(route, "methods") and hasattr(route, "path"):
-                  for method in route.methods:
-                      if method not in ("HEAD", "OPTIONS"):
-                          key = (method, route.path)
-                          routes[key].append(getattr(route, "name", ""))
+          for methods, path, name in iter_routes(app.routes):
+              for method in methods:
+                  if method not in ("HEAD", "OPTIONS"):
+                      routes[(method, path)].append(name)
+          assert len(routes) > 50, f"Too few routes inspected: {len(routes)}"
           dups = {k: v for k, v in routes.items() if len(v) > 1}
           if dups:
               print("Duplicate routes found:")
               for (method, path), names in sorted(dups.items()):
                   print(f"  {method} {path} -> {names}")
               sys.exit(1)
-          print("No duplicate routes.")
+          print(f"No duplicate routes ({len(routes)} routes checked).")
           PY
 
       - name: Start hub and smoke-test routes

@@ -43,7 +43,7 @@ async def lookup(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
             if name_lower in ore_name.lower():
                 matching_ores.append({"ore": ore_name, "base_signal": base, "systems": codes})
     except Exception:
-        logger.debug("lookup: JumpGuide ores unavailable", exc_info=True)
+        logger.warning("lookup: JumpGuide ores unavailable", exc_info=True)
         unavailable.append("ores")
 
     # Prices
@@ -68,7 +68,7 @@ async def lookup(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
             partial_matches.sort(key=lambda kv: len(kv[0]))
             price = {"name": partial_matches[0][0], "value": partial_matches[0][1]}
     except Exception:
-        logger.debug("lookup: prices unavailable", exc_info=True)
+        logger.warning("lookup: prices unavailable", exc_info=True)
         unavailable.append("prices")
 
     # Local inventory match
@@ -86,7 +86,7 @@ async def lookup(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
                     "quality": item.get("quality"),
                 })
     except Exception:
-        logger.debug("lookup: inventory unavailable", exc_info=True)
+        logger.warning("lookup: inventory unavailable", exc_info=True)
         unavailable.append("inventory")
 
     crafts = CRAFTS_INTO.get(name) or CRAFTS_INTO.get(name.title()) or []

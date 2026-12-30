@@ -1420,3 +1420,16 @@ window.addEventListener("mongrel:telemetry", e => {
         banner.style.display = "block";
     } catch {}
 });
+
+// ---- Hub version header (single source of truth from /api/health) ----
+async function loadHubVersion() {
+    const el = document.getElementById("hub-version");
+    if (!el) return;
+    try {
+        const r = await fetch("/api/health");
+        if (!r.ok) return;
+        const d = await r.json();
+        if (d && d.version) el.textContent = "v" + String(d.version);
+    } catch {}
+}
+loadHubVersion();

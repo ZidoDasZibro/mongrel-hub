@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
@@ -181,5 +182,12 @@ void main() {
       'http://127.0.0.1:8002',
     );
     expect(find.text('Found local hub at http://127.0.0.1:8002'), findsOneWidget);
+  });
+
+  test('appVersion matches pubspec.yaml version', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final match = RegExp(r'^version:\s*([^+\s]+)', multiLine: true).firstMatch(pubspec);
+    expect(match, isNotNull);
+    expect(appVersion, match!.group(1));
   });
 }
