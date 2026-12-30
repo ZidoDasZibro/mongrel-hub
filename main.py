@@ -131,9 +131,12 @@ if __name__ == "__main__":
     from modules import beacons, layout, updater
     app.include_router(beacons.router, prefix="/api/beacons", tags=["beacons"])
     from modules import starter_layouts, sessions, mining_advice
+    # Keep original paths permanently for web, Flutter and OpenDeck.
     app.include_router(starter_layouts.router, prefix="/api/layout", tags=["layout"])
+    app.include_router(starter_layouts.router, prefix="/api/starter-layouts", tags=["starter-layouts"])
     app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
     app.include_router(mining_advice.router, prefix="/api/mining", tags=["mining"])
+    app.include_router(mining_advice.router, prefix="/api/mining-advice", tags=["mining-advice"])
     app.include_router(layout.router, prefix="/api/layout", tags=["layout"])
     app.include_router(updater.router, prefix="/api/updater", tags=["updater"])
     from modules import groups, mode_switch
