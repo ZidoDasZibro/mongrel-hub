@@ -1382,3 +1382,22 @@ document.getElementById("beacon-use-group")?.addEventListener("change", loadBeac
 loadGroups();
 loadBeacons();
 setInterval(loadBeacons, 15000);
+
+// ---- Terrain Warnings (wired to static/terrain-warnings.js via mongrel:telemetry) ----
+window.addEventListener("mongrel:telemetry", e => {
+    const banner = document.getElementById("terrain-warning-banner");
+    if (!banner || typeof window.checkTerrain !== "function") return;
+    try {
+        const warnings = window.checkTerrain(e.detail) || [];
+        if (!warnings.length) {
+            banner.textContent = "";
+            banner.style.display = "none";
+            return;
+        }
+        const critical = warnings.some(w => w.severity === "critical");
+        banner.style.borderColor = critical ? "#ef4444" : "#f59e0b";
+        banner.style.background = critical ? "rgba(127,29,29,0.45)" : "rgba(120,53,15,0.35)";
+        banner.innerHTML = warnings.map(w => "<strong>" + escapeHtml(String(w.type || "warning").toUpperCase()) + ":</strong> " + escapeHtml(w.message || "")).join(" · ");
+        banner.style.display = "block";
+    } catch {}
+});
