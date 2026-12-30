@@ -1098,6 +1098,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final live = extra['/api/live-map/live'] ?? const <String, dynamic>{};
     final members =
         live['members'] is List ? live['members'] as List : const [];
+    final jumpPath = live['jump_path'] is Map
+        ? Map<String, dynamic>.from(live['jump_path'] as Map)
+        : null;
+    final hasJumpPath = _TacticalMapPainter.hasValidJumpPath(jumpPath);
+    final jpLabel =
+        (jumpPath?['name'] ?? jumpPath?['note'] ?? 'NEAREST SNARE').toString();
+    final jpDist = telemetryNumber(jumpPath?['distance']);
     return CockpitPanel(
       title: 'Tactical Map',
       status: live['source']?.toString() ?? 'LOCAL',
@@ -1106,7 +1113,41 @@ class _DashboardScreenState extends State<DashboardScreen> {
         Positioned.fill(
             child: CustomPaint(
                 painter: _TacticalMapPainter(
-                    members, telemetryNumber(_ship['heading']) ?? 0))),
+                    members, telemetryNumber(_ship['heading']) ?? 0,
+                    jumpPath: jumpPath))),
+        if (hasJumpPath)
+          Positioned(
+            left: 10,
+            top: 10,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xE00A0F1A),
+                border: Border.all(
+                    color: const Color(0xFF38BDF8).withValues(alpha: .6)),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
+                Container(
+                    width: 12,
+                    height: 2,
+                    color: const Color(0xFF38BDF8),
+                    margin: const EdgeInsets.only(right: 5)),
+                const Text('◆ ',
+                    style: TextStyle(
+                        color: Color(0xFFEF4444),
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold)),
+                Text(
+                  jpDist != null
+                      ? 'JUMP: $jpLabel (${jpDist.round()} km)'
+                      : 'JUMP: $jpLabel',
+                  style: MongrelTheme.monoStyle(
+                      size: 9, color: MongrelTheme.textPrimary),
+                ),
+              ]),
+            ),
+          ),
         Positioned(
           left: 12,
           right: 12,
@@ -1184,7 +1225,21 @@ class _PanelEntry {
 class _TacticalMapPainter extends CustomPainter {
   final List<dynamic> members;
   final double heading;
-  _TacticalMapPainter(this.members, this.heading);
+  final Map<String, dynamic>? jumpPath;
+  _TacticalMapPainter(this.members, this.heading, {this.jumpPath});
+
+  static Offset? _extractPoint(dynamic raw) {
+    if (raw is! Map) return null;
+    final x = telemetryNumber(raw['x']);
+    final y = telemetryNumber(raw['z'] ?? raw['y']);
+    if (x == null || y == null) return null;
+    return Offset(x, y);
+  }
+
+  static bool hasValidJumpPath(Map<String, dynamic>? jp) {
+    if (jp == null) return false;
+    return _extractPoint(jp['from']) != null && _extractPoint(jp['to']) != null;
+  }
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -1205,19 +1260,59 @@ class _TacticalMapPainter extends CustomPainter {
     }
     final points = <Offset>[];
     for (final m in members) {
-      if (m is Map) {
-        final x = telemetryNumber(m['x']);
-        final y = telemetryNumber(m['z'] ?? m['y']);
-        if (x != null && y != null) points.add(Offset(x, y));
-      }
+      final pt = _extractPoint(m);
+      if (pt != null) points.add(pt);
     }
+    final jpFrom = jumpPath != null ? _extractPoint(jumpPath!['from']) : null;
+    final jpTo = jumpPath != null ? _extractPoint(jumpPath!['to']) : null;
     var extent = 1.0;
     for (final pt in points) {
       extent = math.max(extent, math.max(pt.dx.abs(), pt.dy.abs()));
     }
+    if (jpFrom != null && jpTo != null) {
+      extent = math.max(extent, math.max(jpFrom.dx.abs(), jpFrom.dy.abs()));
+      extent = math.max(extent, math.max(jpTo.dx.abs(), jpTo.dy.abs()));
+    }
+    final scale = r * .85 / extent;
     for (final pt in points) {
-      canvas.drawCircle(c + pt * (r * .85 / extent), 4,
-          Paint()..color = MongrelTheme.statusWarn);
+      canvas.drawCircle(
+          c + pt * scale, 4, Paint()..color = MongrelTheme.statusWarn);
+    }
+    if (jpFrom != null && jpTo != null) {
+      final start = c + jpFrom * scale;
+      final end = c + jpTo * scale;
+      final routePaint = Paint()
+        ..color = const Color(0xFF38BDF8)
+        ..strokeWidth = 2.0
+        ..style = PaintingStyle.stroke;
+      final delta = end - start;
+      final dist = delta.distance;
+      if (dist > 0) {
+        final dir = delta / dist;
+        const dash = 6.0;
+        const gap = 4.0;
+        var walked = 0.0;
+        while (walked < dist) {
+          final segEnd = math.min(walked + dash, dist);
+          canvas.drawLine(start + dir * walked, start + dir * segEnd, routePaint);
+          walked += dash + gap;
+        }
+      }
+      // Nearest-snare marker: outer ring + red diamond
+      canvas.drawCircle(
+          end,
+          9,
+          Paint()
+            ..color = const Color(0xFFEF4444).withValues(alpha: .85)
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5);
+      final diamond = Path()
+        ..moveTo(end.dx, end.dy - 6)
+        ..lineTo(end.dx + 6, end.dy)
+        ..lineTo(end.dx, end.dy + 6)
+        ..lineTo(end.dx - 6, end.dy)
+        ..close();
+      canvas.drawPath(diamond, Paint()..color = const Color(0xFFEF4444));
     }
     canvas.save();
     canvas.translate(c.dx, c.dy);
