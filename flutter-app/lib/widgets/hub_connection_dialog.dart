@@ -82,6 +82,27 @@ class _HubConnectionDialogState extends State<HubConnectionDialog> {
     });
   }
 
+  Future<void> _autoDetect() async {
+    setState(() {
+      _testing = true;
+      _error = null;
+      _result = null;
+    });
+    final found = await discoverLocalHubUrl(client: widget.client);
+    if (!mounted) return;
+    setState(() {
+      _testing = false;
+      if (found != null) {
+        _controller.text = found;
+        _ok = true;
+        _result = 'Found local hub at $found';
+      } else {
+        _ok = false;
+        _result = 'No local hub found on ports 80 or 8000–8005.';
+      }
+    });
+  }
+
   void _save() {
     final url = normalizeHubUrl(_controller.text);
     if (url == null) {
@@ -98,12 +119,21 @@ class _HubConnectionDialogState extends State<HubConnectionDialog> {
     return AlertDialog(
       backgroundColor: const Color(0xFF07131B),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
-      title: Text('HUB CONNECTION',
-          style: MongrelTheme.monoStyle(
-              size: 14,
-              color: MongrelTheme.accent,
-              weight: FontWeight.w700,
-              spacing: 1.5)),
+      title: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text('HUB CONNECTION',
+              style: MongrelTheme.monoStyle(
+                  size: 14,
+                  color: MongrelTheme.accent,
+                  weight: FontWeight.w700,
+                  spacing: 1.5)),
+          Text('v$appVersion',
+              key: const ValueKey('hub-app-version'),
+              style: MongrelTheme.monoStyle(
+                  size: 11, color: MongrelTheme.textSecondary)),
+        ],
+      ),
       content: SizedBox(
         width: size.width < 480 ? size.width : 440,
         child: SingleChildScrollView(
@@ -112,7 +142,7 @@ class _HubConnectionDialogState extends State<HubConnectionDialog> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                "Address of the Mongrel Hub on your PC. On a tablet or phone use the PC's LAN address.",
+                "Address of the Mongrel Hub on your PC (e.g. http://127.0.0.1 or http://127.0.0.1:8000). On a tablet or phone use the PC's LAN address.",
                 style: MongrelTheme.monoStyle(
                     size: 11, color: MongrelTheme.textSecondary),
               ),
@@ -176,6 +206,11 @@ class _HubConnectionDialogState extends State<HubConnectionDialog> {
         ),
       ),
       actions: [
+        TextButton(
+          key: const ValueKey('hub-auto-detect'),
+          onPressed: _testing ? null : _autoDetect,
+          child: const Text('AUTO-DETECT'),
+        ),
         TextButton(
           onPressed: _testing ? null : _test,
           child: _testing

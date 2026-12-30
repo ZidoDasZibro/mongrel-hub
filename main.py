@@ -108,7 +108,7 @@ if __name__ == "__main__":
         yield
         await telemetry.shutdown()
 
-    app = FastAPI(title="Mongrel Hub", version="1.15.0", lifespan=_lifespan)
+    app = FastAPI(title="Mongrel Hub", version="1.16.0", lifespan=_lifespan)
 
     app.include_router(telemetry.router, prefix="/api/telemetry", tags=["telemetry"])
     app.include_router(fleet.router, prefix="/api/fleet", tags=["fleet"])
@@ -193,7 +193,7 @@ if __name__ == "__main__":
         host = request.client.host if request.client else "unknown"
         return {
             "app": "Mongrel Hub",
-            "version": "1.15.0",
+            "version": "1.16.0",
             "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "deck-layout", "mining-yield", "prices", "actions", "pairing", "starter-layouts", "sessions", "mining-advice", "jumpguide", "versemfd", "lookup"],
             "discord_server": "1246275219866517615",
             "platform": "cross-platform (Windows + Linux)",

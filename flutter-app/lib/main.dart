@@ -6,7 +6,7 @@ import 'screens/login_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final hubUrl = await HubSettings.load();
+  final hubUrl = await HubSettings.loadOrDiscover();
   runApp(MongrelHubApp(hubUrl: hubUrl));
 }
 
