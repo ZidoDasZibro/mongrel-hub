@@ -395,6 +395,7 @@ async def add_op(op: dict = Body(...), session=Depends(require_permission("manag
     save_ops(OPS)
     # Webhook notification
     try:
+        # Late import: avoids circular dependency with modules.config and modules.live_map.
         from modules.config import PREFS
         webhook = PREFS.get("discord_webhook") or ""
         if webhook:

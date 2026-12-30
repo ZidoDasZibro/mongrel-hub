@@ -75,6 +75,7 @@ def detect_mode(snapshot) -> str:
 
 @router.get("/current")
 def current_mode():
+    # Late import: avoids circular startup dependency with modules.telemetry.
     from modules import telemetry
     snapshot = telemetry.latest_snapshot if isinstance(telemetry.latest_snapshot, dict) else {}
     return {

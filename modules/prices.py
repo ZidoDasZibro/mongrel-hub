@@ -107,6 +107,7 @@ def _token() -> str:
     """Optional UEX token from user preferences or environment."""
     keys = ("uex_token", "uex_api_key", "uex_api_token", "uex_secret_key")
     try:
+        # Late import: reads user config lazily to avoid startup import cycle.
         from modules import config
         prefs = config.PREFS
         for key in keys:

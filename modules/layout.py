@@ -34,6 +34,7 @@ _lock = threading.RLock()
 
 def _imported() -> list:
     try:
+        # Late import: optional VerseMFD layouts loaded on demand to avoid startup coupling.
         from modules.versemfd_converter import _load as load_imported
         imported = load_imported().get("panels", [])
         result = []

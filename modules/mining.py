@@ -143,6 +143,7 @@ async def add_refinery_job(ore: str = Body(...), amount: float = Body(0), eta_se
 async def blueprint_needs():
     """Compare tracked blueprints against shared inventory and local hold. Show ores still needed."""
     try:
+        # Late import: avoids circular import with modules.inventory.
         from modules.inventory import INVENTORY
     except Exception:
         INVENTORY = []

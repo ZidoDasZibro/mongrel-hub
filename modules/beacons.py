@@ -89,6 +89,7 @@ def _merge_local(remote: list) -> None:
 
 
 def _filter_group_local(live, group):
+    # Late import: avoids circular import with modules.groups at startup.
     from modules.groups import get_group_members
     members = get_group_members(group)
     if members is None:
