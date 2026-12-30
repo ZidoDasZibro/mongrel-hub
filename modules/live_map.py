@@ -3,8 +3,21 @@ from typing import Optional
 import httpx
 import os
 import math
+import logging
+import time
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
+_LAST_WARN: dict[str, float] = {}
+_WARN_INTERVAL = 60.0
+
+def _warn_throttled(key: str, msg: str) -> None:
+    now = time.monotonic()
+    if now - _LAST_WARN.get(key, 0.0) >= _WARN_INTERVAL:
+        _LAST_WARN[key] = now
+        logger.warning(msg, exc_info=True)
+    else:
+        logger.debug(msg, exc_info=True)
 
 def get_hub_url():
     from modules.config import PREFS
@@ -36,6 +49,7 @@ async def _push_group_telemetry(hub, group):
             })
         return r.status_code == 200
     except Exception:
+        _warn_throttled("push", "live_map: group telemetry push failed")
         return False
 
 def _local_member():
@@ -62,6 +76,7 @@ def _local_member():
             "source": "local"
         }
     except Exception:
+        logger.debug("live_map: local member unavailable", exc_info=True)
         return None
 
 def _filter_group(members, group):
@@ -85,6 +100,7 @@ def _distance(a, b):
             return None
         return math.sqrt((ax - bx) ** 2 + (ay - by) ** 2 + (az - bz) ** 2)
     except Exception:
+        logger.debug("live_map: distance calculation failed", exc_info=True)
         return None
 
 @router.get("/live")
@@ -114,7 +130,7 @@ async def live_map(group: Optional[str] = None):
                 if key:
                     headers["X-Hub-Key"] = key
             except Exception:
-                pass
+                _warn_throttled("hub_key", "live_map: hub key unavailable")
             params = {"group": group.strip()} if grouped else None
             async with httpx.AsyncClient(timeout=5 if grouped else 4) as client:
                 r = await client.get(f"{hub.rstrip('/')}/api/telemetry", headers=headers, params=params)
@@ -149,6 +165,7 @@ async def live_map(group: Optional[str] = None):
                     note = "Hub reachable but returned non-200 — using local fallback"
                     source = "fallback"
         except Exception as e:
+            _warn_throttled("hub_fetch", "live_map: hub fetch failed")
             error = str(e)
             note = "Central hub unreachable — using local telemetry"
             source = "fallback"
@@ -222,6 +239,7 @@ async def live_map(group: Optional[str] = None):
                 dx = math.cos(rad) * offset
                 dz = math.sin(rad) * offset
             except Exception:
+                logger.debug("live_map: heading offset failed", exc_info=True)
                 dx, dz = offset, 0
         else:
             dx, dz = offset, 0

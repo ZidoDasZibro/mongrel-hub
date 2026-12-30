@@ -20,6 +20,7 @@ ROOT = Path(__file__).parent.resolve()
 VENV = ROOT / "venv"
 MARKER = ROOT / "data" / ".setup_done"
 IS_WINDOWS = platform.system() == "Windows"
+VERSION = "1.16.0"
 
 def venv_python():
     if IS_WINDOWS:
@@ -64,43 +65,13 @@ def ensure_setup():
             pass
         print("First launch (Linux): starting without root. For optional port 80 / mDNS setup run 'python3 install.py --system', or './mongrel-hub.sh --install-autostart' for login autostart.")
 
-if __name__ == "__main__":
-    # Windows: report startup and import errors even when no console is attached.
-    if IS_WINDOWS:
-        try:
-            import setup as _windows_setup
-        except Exception as error:
-            import ctypes
-            ctypes.windll.user32.MessageBoxW(
-                None, "Mongrel Hub could not load setup.py. Extract the entire ZIP file and try again.\n\n" + str(error),
-                "Mongrel Hub", 0x10 | 0x10000 | 0x40000)
-            sys.exit(1)
-
-        def _windows_excepthook(kind, value, tb):
-            try:
-                raise value.with_traceback(tb)
-            except BaseException:
-                _windows_setup.win_report_exception()
-
-        sys.excepthook = _windows_excepthook
-
-    # Bootstrap venv before any heavy imports
-    if bootstrap():
-        sys.exit(0)
-
-    # System setup (mDNS, port 80, launcher)
-    try:
-        if not IS_WINDOWS:  # Windows bootstrap already completed setup.
-            ensure_setup()
-    except Exception as e:
-        print(f"Setup check skipped: {e}")
-
+def create_app():
+    """Create and configure the FastAPI application without starting uvicorn."""
     # Now import and run the app
     from contextlib import asynccontextmanager
     from fastapi import FastAPI, Request
     from fastapi.staticfiles import StaticFiles
     from fastapi.responses import HTMLResponse
-    import uvicorn
     from modules import telemetry, fleet, map_module, mining, org, inventory, config, live_map, systems, hologram, ops, refinery, extras, scanner_router
 
     @asynccontextmanager
@@ -108,7 +79,7 @@ if __name__ == "__main__":
         yield
         await telemetry.shutdown()
 
-    app = FastAPI(title="Mongrel Hub", version="1.16.0", lifespan=_lifespan)
+    app = FastAPI(title="Mongrel Hub", version=VERSION, lifespan=_lifespan)
 
     app.include_router(telemetry.router, prefix="/api/telemetry", tags=["telemetry"])
     app.include_router(fleet.router, prefix="/api/fleet", tags=["fleet"])
@@ -131,9 +102,12 @@ if __name__ == "__main__":
     from modules import beacons, layout, updater
     app.include_router(beacons.router, prefix="/api/beacons", tags=["beacons"])
     from modules import starter_layouts, sessions, mining_advice
+    # Keep original paths permanently for web, Flutter and OpenDeck.
     app.include_router(starter_layouts.router, prefix="/api/layout", tags=["layout"])
+    app.include_router(starter_layouts.router, prefix="/api/starter-layouts", tags=["starter-layouts"])
     app.include_router(sessions.router, prefix="/api/sessions", tags=["sessions"])
     app.include_router(mining_advice.router, prefix="/api/mining", tags=["mining"])
+    app.include_router(mining_advice.router, prefix="/api/mining-advice", tags=["mining-advice"])
     app.include_router(layout.router, prefix="/api/layout", tags=["layout"])
     app.include_router(updater.router, prefix="/api/updater", tags=["updater"])
     from modules import groups, mode_switch
@@ -186,14 +160,14 @@ if __name__ == "__main__":
 
     @app.get("/api/health")
     async def health():
-        return {"ok": True, "version": app.version}
+        return {"ok": True, "version": VERSION}
 
     @app.get("/api/status")
     async def status(request: Request):
         host = request.client.host if request.client else "unknown"
         return {
             "app": "Mongrel Hub",
-            "version": "1.16.0",
+            "version": VERSION,
             "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "deck-layout", "mining-yield", "prices", "actions", "pairing", "starter-layouts", "sessions", "mining-advice", "jumpguide", "versemfd", "lookup"],
             "discord_server": "1246275219866517615",
             "platform": "cross-platform (Windows + Linux)",
@@ -201,6 +175,42 @@ if __name__ == "__main__":
             "client_ip": host,
             "note": "Open http://mongrel-hub.local from any device on the network."
         }
+
+    return app
+
+if __name__ == "__main__":
+    # Windows: report startup and import errors even when no console is attached.
+    if IS_WINDOWS:
+        try:
+            import setup as _windows_setup
+        except Exception as error:
+            import ctypes
+            ctypes.windll.user32.MessageBoxW(
+                None, "Mongrel Hub could not load setup.py. Extract the entire ZIP file and try again.\n\n" + str(error),
+                "Mongrel Hub", 0x10 | 0x10000 | 0x40000)
+            sys.exit(1)
+
+        def _windows_excepthook(kind, value, tb):
+            try:
+                raise value.with_traceback(tb)
+            except BaseException:
+                _windows_setup.win_report_exception()
+
+        sys.excepthook = _windows_excepthook
+
+    # Bootstrap venv before any heavy imports
+    if bootstrap():
+        sys.exit(0)
+
+    # System setup (mDNS, port 80, launcher)
+    try:
+        if not IS_WINDOWS:  # Windows bootstrap already completed setup.
+            ensure_setup()
+    except Exception as e:
+        print(f"Setup check skipped: {e}")
+
+    import uvicorn
+    app = create_app()
 
     import argparse
     import socket as _socket
