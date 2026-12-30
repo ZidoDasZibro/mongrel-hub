@@ -41,6 +41,7 @@
             <a href="/hologram/fleet" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Party Fleet</a>
             <a href="/overlay" target="_blank" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Overlay</a>
             <a href="/blueprints/farmer" style="color:var(--accent); font-size:0.85rem; text-decoration:none;">Blueprint Farmer</a>
+            <div class="status" id="mode-indicator" title="Gameplay mode">UNKNOWN</div>
             <div class="status" id="connection-status">Connecting…</div>
         </div>
     </header>
@@ -209,6 +210,32 @@
                     <div id="lanes">Loading…</div>
                 </div>
             </div>
+            <div class="panels" style="margin-top:1rem">
+                <div class="panel large">
+                    <h3>Beacons <span id="beacons-source" class="note" style="font-weight:normal; margin-left:0.5rem;"></span></h3>
+                    <div id="beacons-status" class="note" style="margin-bottom:0.5rem;"></div>
+                    <div id="beacons-list">Loading beacons…</div>
+                    <form id="beacon-form" style="margin-top:0.75rem; display:flex; flex-wrap:wrap; gap:0.4rem; align-items:center;">
+                        <select id="beacon-kind" style="min-width:110px;">
+                            <option value="medic">medic</option>
+                            <option value="fuel">fuel</option>
+                            <option value="backup">backup</option>
+                            <option value="danger">danger</option>
+                            <option value="custom">custom</option>
+                        </select>
+                        <input type="text" id="beacon-label" placeholder="Label (e.g. Quant rock)" style="flex:1; min-width:140px;">
+                        <input type="text" id="beacon-system" placeholder="System (e.g. Stanton)" style="width:110px;">
+                        <input type="number" step="any" id="beacon-x" placeholder="X" value="0" style="width:72px;">
+                        <input type="number" step="any" id="beacon-y" placeholder="Y" value="0" style="width:72px;">
+                        <input type="number" step="any" id="beacon-z" placeholder="Z" value="0" style="width:72px;">
+                        <label style="font-size:0.85rem; display:flex; align-items:center; gap:0.25rem;">
+                            <input type="checkbox" id="beacon-use-group" checked> Active group
+                        </label>
+                        <button type="submit">Place Beacon</button>
+                        <button type="button" id="beacons-refresh">Refresh</button>
+                    </form>
+                </div>
+            </div>
         </section>
 
         <!-- CONFIG -->
@@ -287,6 +314,41 @@
 
         <!-- ORG -->
         <section id="org" class="tab">
+            <div class="panels" style="margin-bottom:1rem">
+                <div class="panel large" id="groups-panel">
+                    <h3>Squad / Group Sharing <span id="group-source-badge" class="note" style="font-weight:normal; margin-left:0.5rem;"></span></h3>
+                    <div id="group-status" class="note" style="margin-bottom:0.5rem;">Loading groups…</div>
+                    <div style="display:flex; flex-wrap:wrap; gap:0.5rem; align-items:center; margin-bottom:0.6rem;">
+                        <label for="group-member-input" class="note">Handle:</label>
+                        <input type="text" id="group-member-input" placeholder="Your RSI handle" style="width:160px;">
+                        <button type="button" id="group-refresh-btn">Refresh</button>
+                    </div>
+                    <div id="group-active-box" style="display:none; padding:0.6rem 0.75rem; border:1px solid #1e293b; border-radius:8px; margin-bottom:0.75rem; background:#0b1320;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5rem;">
+                            <div>
+                                <strong id="group-active-name"></strong>
+                                <span style="margin-left:0.5rem; font-family:monospace; color:var(--accent);" id="group-active-code"></span>
+                            </div>
+                            <div style="display:flex; gap:0.4rem;">
+                                <button type="button" id="group-copy-code">Copy Code</button>
+                                <button type="button" id="group-leave-btn">Leave Group</button>
+                            </div>
+                        </div>
+                        <div id="group-members-list" class="note" style="margin-top:0.5rem;"></div>
+                    </div>
+                    <div style="display:flex; flex-wrap:wrap; gap:0.75rem;">
+                        <form id="group-join-form" style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+                            <input type="text" id="group-code-input" placeholder="5-char code" maxlength="8" style="width:120px; text-transform:uppercase;">
+                            <button type="submit">Join Group</button>
+                        </form>
+                        <form id="group-create-form" style="display:flex; gap:0.4rem; align-items:center; flex-wrap:wrap;">
+                            <input type="text" id="group-name-input" placeholder="New group name (optional)" style="width:200px;">
+                            <button type="submit">Create Group</button>
+                        </form>
+                    </div>
+                    <div id="group-mine-list" style="margin-top:0.75rem;"></div>
+                </div>
+            </div>
             <div class="panels">
                 <div class="panel">
                     <h3>Org Status</h3>
