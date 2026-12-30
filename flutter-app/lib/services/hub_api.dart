@@ -368,6 +368,8 @@ class HubApi {
       get('/api/inventory/status');
   Future<Map<String, dynamic>> orgStatus() => get('/api/org/status');
   Future<Map<String, dynamic>> hubStatus() => get('/api/status');
+  Future<Map<String, dynamic>> lookup(String q) =>
+      get('/api/lookup?q=${Uri.encodeComponent(q)}');
 }
 
 class BlueprintApiException implements Exception {
