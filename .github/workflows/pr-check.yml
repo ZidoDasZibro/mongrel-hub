@@ -214,6 +214,9 @@ jobs:
             /api/live-map/status
             /api/jumpguide/signals
             /static/app.js
+            /static/app-mining.js
+            /static/app-org.js
+            /static/app-groups.js
             /static/ship-hologram.js
             /static/style.css
           )
