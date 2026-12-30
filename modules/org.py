@@ -8,6 +8,7 @@ import json
 import time
 import re
 from pathlib import Path
+from modules.storage import atomic_write_json
 
 router = APIRouter()
 
@@ -60,15 +61,9 @@ def save_discord_config(client_id: str, client_secret: str, redirect_uri: str = 
     if public_base_url is not None:
         cfg["public_base_url"] = public_base_url.strip()
     # Write to both locations so it survives reinstalls
-    DISCORD_CONFIG_FILE.write_text(json.dumps(cfg, indent=2))
+    atomic_write_json(DISCORD_CONFIG_FILE, cfg, mode=0o600)
     try:
-        os.chmod(DISCORD_CONFIG_FILE, 0o600)
-    except OSError:
-        pass
-    try:
-        USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
-        USER_DISCORD_FILE.write_text(json.dumps(cfg, indent=2))
-        os.chmod(USER_DISCORD_FILE, 0o600)
+        atomic_write_json(USER_DISCORD_FILE, cfg, mode=0o600)
     except Exception:
         pass
 
@@ -371,7 +366,7 @@ def load_ops() -> list:
     return []
 
 def save_ops(ops: list):
-    OPS_FILE.write_text(json.dumps(ops, indent=2))
+    atomic_write_json(OPS_FILE, ops)
 
 OPS = load_ops()
 

@@ -73,9 +73,15 @@ def _get_hub_settings():
 def update_snapshot(data):
     global latest_snapshot, _last_hub_push
     latest_snapshot = _normalize(data) if isinstance(data, dict) else data
+    if not isinstance(data, dict):
+        return
     settings = _get_hub_settings()
     now = time.time()
     if settings["hub"] and data.get("status") == "live" and (now - _last_hub_push) >= HUB_PUSH_INTERVAL:
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            return
         _last_hub_push = now
         asyncio.create_task(push_to_hub(data, settings))
 
@@ -395,6 +401,24 @@ async def telemetry_latest():
     if age > 5 and (_poll_task is None or _poll_task.done()):
         _poll_task = asyncio.create_task(_collect_for_polling())
     return latest_snapshot
+
+async def shutdown():
+    """Cancel background polling task and close shared HTTP client on app shutdown."""
+    global _poll_task, _hub_client
+    if _poll_task is not None and not _poll_task.done():
+        _poll_task.cancel()
+        try:
+            await _poll_task
+        except (asyncio.CancelledError, Exception):
+            pass
+    _poll_task = None
+    if _hub_client is not None:
+        try:
+            await _hub_client.aclose()
+        except Exception:
+            pass
+        _hub_client = None
+
 
 @router.get("/status")
 async def telemetry_status():

@@ -6,6 +6,7 @@ from typing import Dict
 import json
 import os
 from pathlib import Path
+from modules.storage import atomic_write_json
 from modules.org import require_permission
 
 router = APIRouter()
@@ -30,7 +31,7 @@ def load_hold():
     return {}
 
 def save_hold(data):
-    HOLD_FILE.write_text(json.dumps(data, indent=2))
+    atomic_write_json(HOLD_FILE, data)
 
 @router.get("/hold")
 async def get_hold(session=Depends(require_permission("view_inventory"))):
