@@ -180,7 +180,6 @@ class InventoryScanner:
         self.session_items = []
         self._seen = set()
         prev_sig = None
-        stable_sig = None
         stable_count = 0
         last_ocr_sig = None
         try:
@@ -192,7 +191,6 @@ class InventoryScanner:
                 sig = self._frame_signature(img)
                 if prev_sig is not None and self._signature_delta(sig, prev_sig) < 4.0:
                     stable_count += 1
-                    stable_sig = sig
                 else:
                     stable_count = 0
                 prev_sig = sig

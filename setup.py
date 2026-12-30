@@ -1359,7 +1359,7 @@ def do_setup(set_hostname: bool = False):
         if shutil.which("setcap"):
             run(["setcap", "cap_net_bind_service=+ep", str(real_py)])
         else:
-            print(f"  Note: setcap not found; hub will automatically fall back to ports 8000-8005.")
+            print("  Note: setcap not found; hub will automatically fall back to ports 8000-8005.")
 
         uid, gid, home = _linux_real_user()
         written = linux_install_desktop_launcher(home, uid=uid, gid=gid)

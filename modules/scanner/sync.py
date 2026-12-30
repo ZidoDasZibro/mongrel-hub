@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import copy
 import json
+import logging
 import os
 import tempfile
 import threading
@@ -17,6 +18,8 @@ from datetime import datetime
 from pathlib import Path
 from urllib import request as urlrequest
 from urllib.parse import urlsplit
+
+logger = logging.getLogger(__name__)
 
 try:
     from . import mapper
@@ -113,7 +116,7 @@ def load_prefs(data_dir=None, prefs_path=None) -> dict:
             raise ValueError("Preferences must be a JSON object")
         return {**defaults, **stored}
     except (OSError, ValueError, UnicodeError):
-        print(f"Warning: could not read preferences at {path}; central sharing disabled.")
+        logger.warning("Could not read preferences at %s; central sharing disabled.", path)
         return disabled
 
 
@@ -263,7 +266,7 @@ def sync_scan(items: list[dict], source: str, *, location: str | None = None,
                 try:
                     write_json(state_path, state)
                 except OSError as exc:
-                    print(f"Warning: could not save scanner state ({type(exc).__name__}).")
+                    logger.warning("Could not save scanner state (%s).", type(exc).__name__)
     except Exception as exc:
         result["reason"] = "local_save_failed"
         result["error"] = f"{type(exc).__name__}: {exc}"

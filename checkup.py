@@ -13,7 +13,6 @@ import argparse
 import json
 import sys
 from urllib.request import urlopen, Request
-from urllib.error import URLError, HTTPError
 
 DEFAULT_URL = "http://127.0.0.1:8000"
 

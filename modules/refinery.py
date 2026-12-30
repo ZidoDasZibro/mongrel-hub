@@ -2,7 +2,7 @@
 Refinery comparison fed by mining hold.
 """
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
-from typing import Dict, List
+from typing import Dict
 import json
 import os
 from pathlib import Path

@@ -5,9 +5,8 @@ Ship: party fleet with health/shields.
 
 Visual polish: denser lighting, solid materials with edge highlights, tighter camera.
 """
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter
 from fastapi.responses import HTMLResponse
-from modules.org import require_permission
 
 router = APIRouter()
 

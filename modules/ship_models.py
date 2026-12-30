@@ -415,7 +415,7 @@ def build_alias_index(ships, wiki=None):
 
     # Manufacturer-qualified aliases derived from already known identifiers.
     extra = []
-    for alias, (target, kind) in list(index.items()):
+    for alias, (target, _kind) in list(index.items()):
         s = by_key[target]
         for manufacturer in _manufacturer_names(s):
             if not alias.startswith(manufacturer + "_"):
