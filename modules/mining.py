@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Body, UploadFile, File
+from fastapi import APIRouter, Body, UploadFile, File, HTTPException
 from typing import Optional, List, Dict
 import json
 import os
@@ -59,7 +59,9 @@ BLUEPRINT_CATALOG = [
 @router.post("/blueprints/import-log")
 async def import_log(file: UploadFile = File(...)):
     """Scan game.log-style text for common blueprint award patterns."""
-    content = await file.read()
+    content = await file.read(50 * 1024 * 1024 + 1)
+    if len(content) > 50 * 1024 * 1024:
+        raise HTTPException(413, "Log file too large (max 50 MB)")
     text = content.decode(errors="ignore")
     found = []
     patterns = ["blueprint", "awarded", "unlocked", "crafting", "item received"]
@@ -180,7 +182,9 @@ async def lookup_rs(rs: str = Body(..., embed=True)):
 
 @router.post("/rs/import")
 async def import_rs(file: UploadFile = File(...)):
-    content = await file.read()
+    content = await file.read(2 * 1024 * 1024 + 1)
+    if len(content) > 2 * 1024 * 1024:
+        raise HTTPException(413, "RS JSON file too large (max 2 MB)")
     try:
         data = json.loads(content)
         if isinstance(data, dict):

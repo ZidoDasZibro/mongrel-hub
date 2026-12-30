@@ -1,4 +1,4 @@
-from fastapi import APIRouter, UploadFile, File, Body, Depends
+from fastapi import APIRouter, UploadFile, File, Body, Depends, HTTPException
 from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 import json
@@ -54,7 +54,9 @@ async def import_fleet(items: List[FleetItem], session=Depends(require_permissio
 @router.post("/import-json")
 async def import_fleetview_json(file: UploadFile = File(...), session=Depends(require_permission("manage_ops"))):
     """Import fleetview.json (or similar CCU Game / Hangar export)."""
-    content = await file.read()
+    content = await file.read(5 * 1024 * 1024 + 1)
+    if len(content) > 5 * 1024 * 1024:
+        raise HTTPException(413, "Fleet JSON file too large (max 5 MB)")
     try:
         data = json.loads(content)
         # Flexible parser: look for common structures

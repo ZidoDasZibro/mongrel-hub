@@ -62,8 +62,13 @@ def save_discord_config(client_id: str, client_secret: str, redirect_uri: str = 
     # Write to both locations so it survives reinstalls
     DISCORD_CONFIG_FILE.write_text(json.dumps(cfg, indent=2))
     try:
+        os.chmod(DISCORD_CONFIG_FILE, 0o600)
+    except OSError:
+        pass
+    try:
         USER_CONFIG_DIR.mkdir(parents=True, exist_ok=True)
         USER_DISCORD_FILE.write_text(json.dumps(cfg, indent=2))
+        os.chmod(USER_DISCORD_FILE, 0o600)
     except Exception:
         pass
 
@@ -87,6 +92,10 @@ elif SECRET_FILE.exists():
 else:
     SECRET_KEY = secrets.token_urlsafe(32)
     SECRET_FILE.write_text(SECRET_KEY)
+    try:
+        os.chmod(SECRET_FILE, 0o600)
+    except OSError:
+        pass
 
 serializer = URLSafeTimedSerializer(SECRET_KEY)
 
@@ -96,13 +105,38 @@ sessions = {}
 # Flutter login nonce: 16-128 URL-safe characters (letters, digits, - and _).
 _NONCE_RE = re.compile(r"[A-Za-z0-9_-]{16,128}")
 FLUTTER_TOKEN_TTL = 60
+PENDING_STATE_TTL = 600
+SESSION_TTL = 86400
 
 def _valid_nonce(nonce: str) -> bool:
     return bool(nonce) and _NONCE_RE.fullmatch(nonce) is not None
 
+def _prune_sessions(now: float | None = None) -> None:
+    """Drop expired pending OAuth states, flutter handoffs, and sessions."""
+    now = time.time() if now is None else now
+    expired = []
+    for key, val in list(sessions.items()):
+        if not isinstance(val, dict):
+            expired.append(key)
+        elif key.startswith("flutter_"):
+            if now - val.get("ts", 0) > FLUTTER_TOKEN_TTL:
+                expired.append(key)
+        elif val.get("pending"):
+            if now - val.get("ts", 0) > PENDING_STATE_TTL:
+                expired.append(key)
+        elif val.get("authenticated"):
+            created = val.get("created_at")
+            if created is not None and now - created > SESSION_TTL:
+                expired.append(key)
+    for key in expired:
+        sessions.pop(key, None)
+
 def _authenticated(session):
-    """Only real logged-in sessions count (not pending OAuth states or flutter_* handoff entries)."""
+    """Only real, non-expired logged-in sessions count."""
     if isinstance(session, dict) and session.get("authenticated"):
+        created = session.get("created_at")
+        if created is not None and time.time() - created > SESSION_TTL:
+            return None
         return session
     return None
 
@@ -130,7 +164,8 @@ async def discord_login(client: str = "", nonce: str = ""):
     state = secrets.token_urlsafe(16)
     while state.startswith("flutter_"):
         state = secrets.token_urlsafe(16)
-    sessions[state] = {"pending": True, "client": client, "nonce": nonce if client == "flutter" else ""}
+    _prune_sessions()
+    sessions[state] = {"pending": True, "client": client, "nonce": nonce if client == "flutter" else "", "ts": time.time()}
     url = (
         f"https://discord.com/api/oauth2/authorize?client_id={DISCORD_CLIENT_ID}"
         f"&redirect_uri={DISCORD_REDIRECT}&response_type=code&scope=identify%20guilds.members.read"
@@ -140,15 +175,15 @@ async def discord_login(client: str = "", nonce: str = ""):
 
 @router.get("/callback")
 async def discord_callback(code: str = "", state: str = "", client: str = ""):
+    _prune_sessions()
     if not code or not state or state not in sessions:
         raise HTTPException(400, "Invalid callback")
-    # Read the pending login (and which client started it) before the state is consumed.
-    pending = sessions.get(state)
+    # Consume pending state immediately to prevent replay.
+    pending = sessions.pop(state, None)
     if not isinstance(pending, dict) or not pending.get("pending"):
         raise HTTPException(400, "Invalid callback")
-    pending = dict(pending)
     # Exchange code for token
-    async with httpx.AsyncClient() as discord_http:
+    async with httpx.AsyncClient(timeout=10.0) as discord_http:
         token_resp = await discord_http.post(
             "https://discord.com/api/oauth2/token",
             data={
@@ -170,6 +205,8 @@ async def discord_callback(code: str = "", state: str = "", client: str = ""):
             "https://discord.com/api/users/@me",
             headers={"Authorization": f"Bearer {access_token}"},
         )
+        if user_resp.status_code != 200:
+            raise HTTPException(400, "Could not fetch Discord profile")
         user = user_resp.json()
 
         # Get guild member roles
@@ -190,9 +227,8 @@ async def discord_callback(code: str = "", state: str = "", client: str = ""):
         "username": user["username"],
         "roles": roles,
         "authenticated": True,
+        "created_at": time.time(),
     }
-    # Clean pending state
-    sessions.pop(state, None)
 
     # Flutter / desktop app: stash the session id for the app to poll, and show a
     # plain page (the token is never displayed in the browser).

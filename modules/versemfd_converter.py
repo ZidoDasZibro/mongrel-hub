@@ -14,13 +14,15 @@ Tiles resolve against /api/versemfd/telemetry. Common keys are auto-mapped.
 from __future__ import annotations
 
 import hashlib
+import ipaddress
 import json
 import os
 import re
+import socket
 import tempfile
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from urllib.parse import urlparse
+from urllib.parse import urljoin, urlparse
 
 import httpx
 from fastapi import APIRouter, Body, HTTPException
@@ -148,17 +150,47 @@ def convert_panel(raw: Dict[str, Any]) -> Dict[str, Any]:
     }
 
 
+MAX_IMPORT_BYTES = 1_048_576  # 1 MB
+
+
+def _check_ip_public(ip_str: str) -> None:
+    ip = ipaddress.ip_address(ip_str)
+    if getattr(ip, "ipv4_mapped", None) is not None:
+        ip = ip.ipv4_mapped
+    if (
+        ip.is_private
+        or ip.is_loopback
+        or ip.is_link_local
+        or ip.is_multicast
+        or ip.is_reserved
+        or ip.is_unspecified
+    ):
+        raise HTTPException(400, "Private or local network hosts are not allowed")
+
+
 def _safe_url(url: str) -> str:
-    """Reject non-https and localhost/private hosts."""
+    """Reject non-https, localhost, link-local, private IPs, and DNS resolving to them."""
     parsed = urlparse(url)
     if parsed.scheme not in ALLOWED_SCHEMES:
         raise HTTPException(400, "Only https URLs are allowed")
-    host = (parsed.hostname or "").lower()
-    if not host or host in BLOCKED_HOSTS or host.endswith(".local"):
+    host = (parsed.hostname or "").strip().lower().rstrip(".")
+    if not host or host in BLOCKED_HOSTS or host.endswith(".local") or host.endswith(".internal"):
         raise HTTPException(400, "Host not allowed")
-    # Block obvious private ranges
-    if host.startswith("10.") or host.startswith("192.168.") or host.startswith("172."):
-        raise HTTPException(400, "Private network hosts are not allowed")
+    try:
+        _check_ip_public(host)
+        return url
+    except ValueError:
+        pass
+    try:
+        infos = socket.getaddrinfo(host, parsed.port or 443, type=socket.SOCK_STREAM)
+    except OSError:
+        raise HTTPException(400, "Could not resolve host")
+    if not infos:
+        raise HTTPException(400, "Could not resolve host")
+    for info in infos:
+        sockaddr = info[4]
+        if sockaddr:
+            _check_ip_public(sockaddr[0])
     return url
 
 
@@ -197,12 +229,13 @@ async def import_from_url(url: str = Body(..., embed=True)) -> Dict[str, Any]:
                     if not loc:
                         raise HTTPException(400, "Redirect with no Location")
                     # Resolve relative redirects against the current URL
-                    from urllib.parse import urljoin
                     next_url = urljoin(current, loc)
                     current = _safe_url(next_url)
                     continue
                 if r.status_code != 200:
                     raise HTTPException(400, f"URL returned {r.status_code}")
+                if len(r.content) > MAX_IMPORT_BYTES:
+                    raise HTTPException(413, "Imported panel file is too large (max 1 MB)")
                 raw = r.json()
                 return await import_panel(raw)
             raise HTTPException(400, "Too many redirects")

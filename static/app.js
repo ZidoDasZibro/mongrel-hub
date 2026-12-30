@@ -133,15 +133,17 @@ fetch("/api/config/").then(r => r.json()).then(p => {
 // Hold / Refinery forms
 async function loadHold() {
     const r = await fetch("/api/mining/hold");
+    if (!r.ok) return;
     const d = await r.json();
     const el = document.getElementById("hold-list");
-    if (el) el.innerHTML = (d.hold || []).map(h => `${h.ore || h.name}: ${h.amount || h.quantity || 1}`).join("<br>") || "Empty";
+    if (el) el.innerHTML = (d.hold || []).map(h => `${escapeHtml(h.ore || h.name || "")}: ${escapeHtml(h.amount || h.quantity || 1)}`).join("<br>") || "Empty";
 }
 async function loadRefinery() {
     const r = await fetch("/api/mining/refinery");
+    if (!r.ok) return;
     const d = await r.json();
     const el = document.getElementById("refinery-list");
-    if (el) el.innerHTML = (d.jobs || []).map(j => `${j.ore} ${j.amount || ""} — ${j.remaining_seconds != null ? Math.round(j.remaining_seconds) + "s" : "done"}`).join("<br>") || "None";
+    if (el) el.innerHTML = (d.jobs || []).map(j => `${escapeHtml(j.ore || "")} ${escapeHtml(j.amount || "")} — ${j.remaining_seconds != null ? escapeHtml(Math.round(j.remaining_seconds) + "s") : "done"}`).join("<br>") || "None";
 }
 document.getElementById("hold-form")?.addEventListener("submit", async e => {
     e.preventDefault();
@@ -350,11 +352,12 @@ document.getElementById("save-voice")?.addEventListener("click", async () => {
 });
 async function loadFleet() {
     const r = await fetch("/api/fleet/org");
+    if (!r.ok) return;
     const d = await r.json();
     const el = document.getElementById("fleet-totals");
     if (d.fleet && Object.keys(d.fleet).length) {
         el.innerHTML = Object.entries(d.fleet)
-            .map(([ship, count]) => `<div class="stat"><span>${ship}</span><strong>${count}</strong></div>`)
+            .map(([ship, count]) => `<div class="stat"><span>${escapeHtml(ship)}</span><strong>${escapeHtml(count)}</strong></div>`)
             .join("");
     } else {
         el.textContent = "No ships imported yet. Upload a fleetview.json.";
@@ -473,11 +476,11 @@ document.getElementById("vmfd-import-url")?.addEventListener("click", async () =
 });
 
 // Mining
-fetch("/api/mining/blueprints").then(r => r.json()).then(d => {
+fetch("/api/mining/blueprints").then(r => r.ok ? r.json() : {}).then(d => {
     const el = document.getElementById("blueprints");
     if (d.tracked && d.tracked.length) {
         el.innerHTML = d.tracked
-            .map(b => `<div class="stat"><span>${b.item}</span><strong>${b.status}</strong></div>`)
+            .map(b => `<div class="stat"><span>${escapeHtml(b.item)}</span><strong>${escapeHtml(b.status)}</strong></div>`)
             .join("");
     } else {
         el.textContent = "No blueprints yet. Add one above.";
@@ -508,7 +511,7 @@ document.getElementById("rs-form").addEventListener("submit", async (e) => {
     const d = await r.json();
     const el = document.getElementById("rs-result");
     if (d.found) {
-        el.innerHTML = `<strong>${d.ore}</strong> ×${d.nodes} (${d.rarity})<br>${d.notes || ""}`;
+        el.innerHTML = `<strong>${escapeHtml(d.ore)}</strong> ×${escapeHtml(d.nodes)} (${escapeHtml(d.rarity)})<br>${escapeHtml(d.notes || "")}`;
     } else {
         el.textContent = d.message || "Not found";
     }
@@ -633,8 +636,8 @@ document.getElementById("break-form").addEventListener("submit", async (e) => {
     });
     const d = await r.json();
     document.getElementById("break-result").innerHTML =
-        `<strong>Suggested power: ${d.suggested_power_pct}%</strong> | Risk: ${d.risk}<br>` +
-        d.tips.map(t => `• ${t}`).join("<br>");
+        `<strong>Suggested power: ${escapeHtml(d.suggested_power_pct)}%</strong> | Risk: ${escapeHtml(d.risk)}<br>` +
+        (d.tips || []).map(t => `• ${escapeHtml(t)}`).join("<br>");
 });
 
 // Map / Snare
@@ -648,10 +651,10 @@ document.getElementById("snare-form").addEventListener("submit", async (e) => {
     const d = await r.json();
     document.getElementById("snare-result").textContent = JSON.stringify(d, null, 2);
 });
-fetch("/api/map/lanes").then(r=>r.json()).then(d => {
+fetch("/api/map/lanes").then(r => r.ok ? r.json() : {}).then(d => {
     const el = document.getElementById("lanes");
     if (d.lanes && d.lanes.length) {
-        el.innerHTML = d.lanes.map(l => `<div class="stat"><span>${l.name}</span><strong>${l.calculation?.distance_to_destination_km || "?"} km</strong></div>`).join("");
+        el.innerHTML = d.lanes.map(l => `<div class="stat"><span>${escapeHtml(l.name)}</span><strong>${escapeHtml(l.calculation?.distance_to_destination_km ?? "?")} km</strong></div>`).join("");
     } else {
         el.textContent = "No saved lanes yet.";
     }
@@ -670,7 +673,7 @@ async function loadOrg() {
     const statusEl = document.getElementById("org-status");
     const permEl = document.getElementById("my-permissions");
     if (me.authenticated) {
-        statusEl.innerHTML = `<div class="stat"><span>Logged in</span><strong>${me.username}</strong></div>`;
+        statusEl.innerHTML = `<div class="stat"><span>Logged in</span><strong>${escapeHtml(me.username)}</strong></div>`;
         permEl.textContent = "Permissions: " + (me.permissions || []).join(", ");
     } else {
         statusEl.innerHTML = `<div class="note">Not logged in. <a href="/api/org/login" style="color:var(--accent)">Login with Discord</a></div>`;
@@ -1003,7 +1006,7 @@ async function loadRefinery() {
         const el = document.getElementById("refinery-list");
         if (el) {
             el.innerHTML = (d.stations || []).map(s =>
-                `<div class="stat"><span>${s.station}</span><strong>${s.total}</strong></div>`
+                `<div class="stat"><span>${escapeHtml(s.station)}</span><strong>${escapeHtml(s.total)}</strong></div>`
             ).join("") || "No hold data";
         }
     } catch(e) {}
