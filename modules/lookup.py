@@ -10,6 +10,7 @@ Uses data we already collect. Does not require a new search platform.
 """
 from __future__ import annotations
 
+import asyncio
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Query
@@ -44,12 +45,24 @@ async def lookup(q: str = Query(..., min_length=1)) -> Dict[str, Any]:
     # Prices
     price = None
     try:
-        from modules.prices import _cache
-        prices = _cache.get("prices") or {}
+        from modules.prices import get_prices, normalize as normalize_price_name
+        price_data = await asyncio.to_thread(get_prices)
+        prices = (price_data or {}).get("prices") or {}
+        target_norm = normalize_price_name(name)
+        exact_match = None
+        partial_matches = []
         for k, v in prices.items():
-            if k.lower() == name_lower or name_lower in k.lower():
-                price = {"name": k, "value": v}
+            k_norm = normalize_price_name(k)
+            if k.lower() == name_lower or (target_norm and k_norm == target_norm):
+                exact_match = (k, v)
                 break
+            if name_lower in k.lower() or (target_norm and target_norm in k_norm):
+                partial_matches.append((k, v))
+        if exact_match is not None:
+            price = {"name": exact_match[0], "value": exact_match[1]}
+        elif partial_matches:
+            partial_matches.sort(key=lambda kv: len(kv[0]))
+            price = {"name": partial_matches[0][0], "value": partial_matches[0][1]}
     except Exception:
         pass
 
