@@ -20,6 +20,7 @@ ROOT = Path(__file__).parent.resolve()
 VENV = ROOT / "venv"
 MARKER = ROOT / "data" / ".setup_done"
 IS_WINDOWS = platform.system() == "Windows"
+VERSION = "1.16.0"
 
 def venv_python():
     if IS_WINDOWS:
@@ -108,7 +109,7 @@ if __name__ == "__main__":
         yield
         await telemetry.shutdown()
 
-    app = FastAPI(title="Mongrel Hub", version="1.16.0", lifespan=_lifespan)
+    app = FastAPI(title="Mongrel Hub", version=VERSION, lifespan=_lifespan)
 
     app.include_router(telemetry.router, prefix="/api/telemetry", tags=["telemetry"])
     app.include_router(fleet.router, prefix="/api/fleet", tags=["fleet"])
@@ -189,14 +190,14 @@ if __name__ == "__main__":
 
     @app.get("/api/health")
     async def health():
-        return {"ok": True, "version": app.version}
+        return {"ok": True, "version": VERSION}
 
     @app.get("/api/status")
     async def status(request: Request):
         host = request.client.host if request.client else "unknown"
         return {
             "app": "Mongrel Hub",
-            "version": "1.16.0",
+            "version": VERSION,
             "modules": ["telemetry", "fleet", "map", "mining", "org", "inventory", "config", "live-map", "systems", "scanner", "hologram", "ship-models", "ops", "refinery", "extras", "blueprint-farmer", "beacons", "layout", "updater", "groups", "mode", "layouts", "deck", "deck-layout", "mining-yield", "prices", "actions", "pairing", "starter-layouts", "sessions", "mining-advice", "jumpguide", "versemfd", "lookup"],
             "discord_server": "1246275219866517615",
             "platform": "cross-platform (Windows + Linux)",
