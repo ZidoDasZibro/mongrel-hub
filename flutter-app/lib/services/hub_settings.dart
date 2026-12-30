@@ -6,7 +6,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Current Mongrel Hub release version shown to testers.
-const String appVersion = '1.16.0';
+const String appVersion = '1.16.1';
 
 /// Hub URL configuration shared by the desktop and mobile builds.
 const String desktopHubUrl = 'http://127.0.0.1';
