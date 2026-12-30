@@ -20,6 +20,8 @@ set "PYTHONUTF8=1"
 set "MH_FORCE_COMPAT="
 set "MH_LAUNCH="
 if /I "%~1"=="--launch" set "MH_LAUNCH=1"
+set "MH_CONSOLE="
+if /I "%~1"=="--console" set "MH_CONSOLE=1"
 set "MH_TEMP=%TEMP%"
 if not defined MH_TEMP set "MH_TEMP=%LOCALAPPDATA%\Temp"
 set "MH_HANDOFF=%MH_TEMP%\mongrel-handoff-%RANDOM%-%RANDOM%-%RANDOM%.tmp"
@@ -53,7 +55,8 @@ for %%V in (3.13 3.12 3.11 3.14 3.10) do call :try_launcher %%V
 for /f "delims=" %%P in ('where python.exe python3.exe 2^>nul') do call :try_path "%%P"
 if not defined MH_PY goto no_python
 set "MH_SCRIPT=install.py"
-if defined MH_LAUNCH set "MH_SCRIPT=main.py"
+if defined MH_LAUNCH set "MH_SCRIPT=launcher.py"
+if defined MH_CONSOLE set "MH_SCRIPT=main.py"
 "%MH_PY%" "%CD%\%MH_SCRIPT%"
 set "MH_RC=%ERRORLEVEL%"
 goto finish
@@ -413,7 +416,8 @@ try {
             $errorFlag = Join-Path $root 'data\.windows-error-shown'
             try { if ([IO.File]::Exists($errorFlag)) { [IO.File]::Delete($errorFlag) } } catch {}
             $targetScript = Join-Path $root 'install.py'
-            if ($env:MH_LAUNCH -eq '1') { $targetScript = Join-Path $root 'main.py' }
+            if ($env:MH_LAUNCH -eq '1') { $targetScript = Join-Path $root 'launcher.py' }
+            if ($env:MH_CONSOLE -eq '1') { $targetScript = Join-Path $root 'main.py' }
             $ErrorActionPreference = 'Continue'
             & $python $targetScript
             $exitCode = $LASTEXITCODE

@@ -232,6 +232,14 @@ if __name__ == "__main__":
         first_err = None
         for idx, port in enumerate(candidates):
             ok, err = _probe_bind(port)
+            if not ok and idx == 0:
+                # Never fall back to another port when a Mongrel Hub is already running.
+                # A free requested port stays usable, even if a separate test instance exists.
+                import launcher
+                existing = launcher.find_running(requested)
+                if existing is not None:
+                    print(f"Mongrel Hub is already running at {launcher.hub_url(existing)}. No second backend started.")
+                    sys.exit(0)
             if ok:
                 if idx > 0:
                     if isinstance(first_err, PermissionError) or getattr(first_err, "errno", None) == 13:
@@ -262,6 +270,9 @@ if __name__ == "__main__":
                 sys.exit(1)
             return
         actual_port = _pick_linux_port(port)
+        if os.getenv("MONGREL_BACKGROUND") == "1":
+            import launcher
+            launcher.record_runtime(actual_port)
         suffix = "" if actual_port == 80 else f":{actual_port}"
         lan_ip = _detect_lan_ip()
         print(f"Mongrel Hub starting on http://0.0.0.0:{actual_port}")
