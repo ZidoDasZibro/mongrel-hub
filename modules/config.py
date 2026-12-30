@@ -60,7 +60,10 @@ async def get_prefs():
 async def update_prefs(updates: Dict[str, Any] = Body(...), session=Depends(require_permission("manage_ops"))):
     PREFS.update(updates)
     save_prefs(PREFS)
-    return {"saved": True, "prefs": PREFS}
+    safe = {k: v for k, v in PREFS.items() if k not in ("hub_key", "discord_webhook")}
+    safe["hub_key_set"] = bool(PREFS.get("hub_key"))
+    safe["webhook_set"] = bool(PREFS.get("discord_webhook"))
+    return {"saved": True, "prefs": safe}
 
 @router.get("/scanner-region")
 async def get_scanner_region():
