@@ -21,7 +21,7 @@ ROOT = Path(__file__).parent.resolve()
 VENV = ROOT / "venv"
 MARKER = ROOT / "data" / ".setup_done"
 IS_WINDOWS = platform.system() == "Windows"
-VERSION = "1.17.0"
+VERSION = "1.17.1"
 
 def _configure_startup_logger() -> logging.Logger:
     """Startup logger visible by default; quiet with MONGREL_QUIET=1 or MONGREL_LOG_LEVEL."""

@@ -29,7 +29,7 @@ class LocalOrgAuthTests(unittest.TestCase):
         self._orig_factory = org_mod._http_client_factory
         self._orig_mode = os.environ.get("MONGREL_AUTH_MODE")
         self._orig_central = os.environ.get("MONGREL_CENTRAL_HUB")
-        self.client = TestClient(_make_app())
+        self.client = TestClient(_make_app(), base_url="http://127.0.0.1", client=("127.0.0.1", 50000))
 
     def tearDown(self):
         org_mod.DISCORD_CLIENT_ID = self._orig_cid

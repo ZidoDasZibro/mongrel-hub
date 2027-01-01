@@ -1,7 +1,7 @@
 # Mongrel Hub
 
 **Modular all-in-one community hub for Mongrel Horde** (Star Citizen org).  
-**Version 1.17.0**
+**Version 1.17.1**
 
 Cross-platform (Windows + Linux) FastAPI backend, browser UI, and Flutter app (desktop and Android).  
 Inspired by CrowsNest telemetry, VerseKit, and Spooner Systems.  
@@ -118,7 +118,7 @@ Requires Python 3.10+.
 
 ### One-step installer (Windows)
 
-1. Open the [Releases page](https://github.com/ZidoDasZibro/mongrel-hub/releases) and download the single Windows archive `mongrel-hub-v<version>-windows.zip` (for v1.17.0: [`mongrel-hub-v1.17.0-windows.zip`](https://github.com/ZidoDasZibro/mongrel-hub/releases/download/v1.17.0/mongrel-hub-v1.17.0-windows.zip)). It already includes both the backend and the Flutter desktop app (`flutter-windows/`).
+1. Open the [Releases page](https://github.com/ZidoDasZibro/mongrel-hub/releases) and download the single Windows archive `mongrel-hub-v<version>-windows.zip` (for v1.17.1: [`mongrel-hub-v1.17.1-windows.zip`](https://github.com/ZidoDasZibro/mongrel-hub/releases/download/v1.17.1/mongrel-hub-v1.17.1-windows.zip)). It already includes both the backend and the Flutter desktop app (`flutter-windows/`).
 2. Right-click the downloaded ZIP file and choose **Extract All**. Extract it to a writable folder, such as a folder in your user profile.
 3. Open the extracted folder and double-click **Install Mongrel Hub.bat**.
 
@@ -134,7 +134,7 @@ Later, double-click the **Mongrel Hub** Desktop shortcut. To repair an installat
 
 ### Portable release archive (Linux — includes Flutter desktop app)
 
-Open the [Releases page](https://github.com/ZidoDasZibro/mongrel-hub/releases) and download the Linux archive `mongrel-hub-v<version>-linux.tar.gz` (for v1.17.0: [`mongrel-hub-v1.17.0-linux.tar.gz`](https://github.com/ZidoDasZibro/mongrel-hub/releases/download/v1.17.0/mongrel-hub-v1.17.0-linux.tar.gz)), extract it (`tar xzf mongrel-hub-v1.17.0-linux.tar.gz`), `cd` into the extracted folder, and run:
+Open the [Releases page](https://github.com/ZidoDasZibro/mongrel-hub/releases) and download the Linux archive `mongrel-hub-v<version>-linux.tar.gz` (for v1.17.1: [`mongrel-hub-v1.17.1-linux.tar.gz`](https://github.com/ZidoDasZibro/mongrel-hub/releases/download/v1.17.1/mongrel-hub-v1.17.1-linux.tar.gz)), extract it (`tar xzf mongrel-hub-v1.17.1-linux.tar.gz`), `cd` into the extracted folder, and run:
 
 ```bash
 ./mongrel-hub.sh       # starts or reuses the background hub and opens the app (creates venv on first run)
@@ -242,6 +242,9 @@ Any phone, tablet or second PC on the same network can open the hub in a browser
 - QR codes need the `qrcode` and Pillow packages (`qrcode[pil]` in `requirements.txt`). If they are missing, `/api/pairing/qr` returns 501 with an install hint.
 
 Scan the QR code with the device camera, or type the URL into its browser.
+
+To use a second Linux PC or laptop as a second screen, install the Linux release there and open the desktop app's hub connection dialog (the **LIVE / OFFLINE** pill), then enter the address of the PC that runs Star Citizen, for example `http://<PC-IP>` or `http://mongrel-hub.local`. The app then shows and controls that PC's live data. The compact MFD (`/mfd`), deck (`/deck`) and 3D starmap (`/starmap`) also open in any browser. The second device's own backend is not needed for this.
+
 
 ---
 
@@ -380,6 +383,7 @@ Discord login works out of the box through the hosted Mongrel Hub Central server
 - Works on any local port (80 or 8000–8005) and from phones/tablets on your LAN.
 - Discord OAuth secrets stay on the central server and access tokens are never forwarded to local hubs.
 - You can also click **Continue without login** to use local-only features.
+- If a hub has its own Discord credentials, Discord returns the browser to `127.0.0.1`. Logins started on another device over the LAN therefore use the central login automatically and return to the hub's LAN address, in both the web dashboard and the app.
 
 *(Self-hosters who want fully local OAuth credentials can optionally set `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and `DISCORD_REDIRECT_URI` in the environment.)*
 
