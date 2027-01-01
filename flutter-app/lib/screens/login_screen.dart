@@ -1,4 +1,3 @@
-
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
@@ -29,6 +28,9 @@ class LoginScreen extends StatefulWidget {
   /// Hub base URL (saved setting or platform default).
   final String? hubUrl;
 
+  /// Optional pre-configured HubApi (used in widget tests).
+  final HubApi? api;
+
   /// Test seam for opening the browser.
   final Future<bool> Function(Uri uri)? launcher;
 
@@ -40,6 +42,7 @@ class LoginScreen extends StatefulWidget {
     required this.onLoggedIn,
     required this.onSkip,
     this.hubUrl,
+    this.api,
     this.launcher,
     this.pollInterval = const Duration(seconds: 2),
     this.maxPolls = 30,
@@ -51,7 +54,8 @@ class LoginScreen extends StatefulWidget {
 
 class _LoginScreenState extends State<LoginScreen> {
   late final HubApi api =
-      HubApi(baseUrl: widget.hubUrl ?? defaultHubUrl());
+      widget.api ?? HubApi(baseUrl: widget.hubUrl ?? defaultHubUrl());
+  late final bool _ownsApi = widget.api == null;
   bool waiting = false;
   bool _cancelled = false;
   String? error;
@@ -59,7 +63,9 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void dispose() {
     _cancelled = true;
-    api.close();
+    if (_ownsApi) {
+      api.close();
+    }
     super.dispose();
   }
 
@@ -81,9 +87,19 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       final status = await api.orgStatus();
       if (!mounted || _cancelled) return;
-      if (status['auth_configured'] == false) {
+      if (status['error'] != null && status['central_reachable'] != false && status['auth_configured'] != true) {
         setState(() => error =
-            'Discord login is not set up on this hub. You can continue without login.');
+            'Could not check Discord login status: ${status['error']}. You can continue without login.');
+        return;
+      }
+      if (status['central_reachable'] == false) {
+        setState(() => error =
+            'Central login server is unreachable. Check your internet connection or continue without login.');
+        return;
+      }
+      if (status['auth_configured'] != true) {
+        setState(() => error =
+            'Discord login is not available right now. You can continue without login.');
         return;
       }
       final ok = await _open(uri);
@@ -104,10 +120,35 @@ class _LoginScreenState extends State<LoginScreen> {
           widget.onLoggedIn(token);
           return;
         }
+        final pollStatus = r['status']?.toString();
+        if (pollStatus == 'not_member') {
+          setState(() => error =
+              r['error']?.toString() ??
+                  'This app is only for members of our Discord server.');
+          return;
+        }
+        if (pollStatus == 'cancelled') {
+          setState(() => error = 'Discord login was cancelled.');
+          return;
+        }
+        if (pollStatus == 'expired') {
+          setState(() => error = 'Login session expired. Try again.');
+          return;
+        }
+        if (pollStatus == 'central_unreachable') {
+          setState(() => error =
+              'Central login server is unreachable. Check your internet connection and try again.');
+          return;
+        }
+        if (pollStatus == 'error') {
+          setState(() =>
+              error = r['error']?.toString() ?? 'Discord login failed. Try again.');
+          return;
+        }
       }
       setState(() => error = 'Login timed out. Try again.');
     } catch (e) {
-      if (mounted) setState(() => error = e.toString());
+      if (mounted) setState(() => error = 'Could not reach Mongrel Hub: $e');
     } finally {
       if (mounted) setState(() => waiting = false);
     }
@@ -180,6 +221,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   const SizedBox(height: 16),
                   Text(
                     error!,
+                    key: const Key('login-error-text'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: Colors.redAccent),
                   ),
@@ -192,3 +234,4 @@ class _LoginScreenState extends State<LoginScreen> {
     );
   }
 }
+
