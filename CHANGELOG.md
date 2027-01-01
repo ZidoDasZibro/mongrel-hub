@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.17.1 (2027-01-02)
+
+### Changes
+- **Discord login from other devices:** When a hub uses its own Discord credentials with a loopback redirect, logins started from another device on the LAN (second-screen laptop, tablet, phone) now go through Mongrel Hub Central and return to the hub's LAN address. Logins on the hub's own PC are unchanged. Applies to the web dashboard and the Flutter app. Membership in the Mongrel Horde Discord server is still required.
+- **Docs:** Added second-screen instructions for laptops and second PCs.
+
 ## 1.17.0 (2027-01-01)
 
 Members-only central Discord login and unified Windows installer with the desktop app bundled.

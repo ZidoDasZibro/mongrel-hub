@@ -158,6 +158,36 @@ def _auth_mode() -> str:
     return "central"
 
 
+def _is_loopback_host(host) -> bool:
+    import ipaddress
+    host = (host or "").strip().strip("[]").lower().rstrip(".")
+    if host == "localhost":
+        return True
+    try:
+        addr = ipaddress.ip_address(host)
+    except ValueError:
+        return False
+    mapped = getattr(addr, "ipv4_mapped", None)
+    return (mapped or addr).is_loopback
+
+
+def _auth_mode_for(request=None) -> str:
+    """Local-credential login redirects Discord to a loopback address, which only
+    works in a browser on the same machine as the hub. Other devices (laptop second
+    screen, tablet, phone) use the central login, which returns to the LAN address."""
+    mode = _auth_mode()
+    if mode != "local" or request is None:
+        return mode
+    from urllib.parse import urlparse
+    if not _is_loopback_host(urlparse(DISCORD_REDIRECT).hostname):
+        return mode  # explicitly hosted public redirect works for every client
+    client_host = request.client.host if request.client else ""
+    request_host = request.url.hostname or ""
+    if _is_loopback_host(client_host) and _is_loopback_host(request_host):
+        return "local"
+    return "central"
+
+
 def _html_page(title: str, heading: str, body: str, *, status_code: int = 200, ok: bool = True, back_link: bool = False) -> HTMLResponse:
     accent = "#4ad7ff" if ok else "#ff6b6b"
     back_html = (
@@ -301,7 +331,7 @@ async def discord_login(request: Request, client: str = "", nonce: str = ""):
 
     _prune_sessions()
 
-    if _auth_mode() == "central":
+    if _auth_mode_for(request) == "central":
         central = _central_base()
         return_url = ""
         local_state = ""
@@ -650,9 +680,9 @@ async def discord_callback(code: str = "", state: str = "", client: str = "", er
 
 
 @router.get("/discord-setup")
-async def get_discord_setup():
+async def get_discord_setup(request: Request):
     """Public status only — never returns credentials."""
-    mode = _auth_mode()
+    mode = _auth_mode_for(request)
     configured = _has_local_credentials()
     if mode == "central":
         cs = await _check_central_org_status()
@@ -928,8 +958,8 @@ async def org_members(session=Depends(require_permission("view_members"))):
 
 
 @router.get("/status")
-async def org_status():
-    mode = _auth_mode()
+async def org_status(request: Request):
+    mode = _auth_mode_for(request)
     if mode == "central":
         cs = await _check_central_org_status()
         return {
