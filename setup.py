@@ -729,47 +729,86 @@ def win_create_shortcut(path):
             ole32.CoUninitialize()
 
 
-def win_write_launcher():
+def win_install_desktop_app():
+    """Register the bundled Windows Flutter desktop app with launcher.py (idempotent)."""
+    exe = ROOT / "flutter-windows" / "mongrel_hub.exe"
+    if not exe.is_file():
+        return None
+    try:
+        import launcher
+        launcher.save_app_config(exe, workdir=exe.parent)
+        print(f"Desktop app: {exe}")
+    except Exception as e:
+        print(f"Could not register desktop app config ({e}); launcher will still auto-detect {exe}.")
+    return exe.resolve()
+
+
+def _win_write_one_shortcut(folder, errors):
+    shortcut = folder / "Mongrel Hub.lnk"
+    try:
+        win_create_shortcut(shortcut)
+    except Exception as e:
+        errors.append(f"{shortcut}: {e}")
+        print(f"Could not create shortcut {shortcut}: {e}")
+        # PowerShell is a fallback; pass paths through environment variables, not script text.
+        try:
+            win_shortcut_powershell(shortcut)
+        except Exception as e2:
+            errors.append(str(e2))
+            try:
+                return win_write_batch_launcher(folder)
+            except Exception as e3:
+                errors.append(str(e3))
+                return None
+
+    # Retire the launcher created by the previous installer, if it belongs to this installation.
+    old = folder / "Mongrel Hub.bat"
+    try:
+        if old.is_file():
+            content = old.read_text(encoding="utf-8", errors="ignore")
+            if str(win_venv_python()) in content and "main.py" in content and len(content) < 2000:
+                old.unlink()
+    except OSError:
+        pass
+    print(f"Launcher: {shortcut}")
+    return shortcut
+
+
+def win_write_launchers():
+    """Create Desktop and Start Menu shortcuts pointing at Install Mongrel Hub.bat --launch."""
     if not win_valid_venv():
         raise RuntimeError("Cannot create the Mongrel Hub launcher because its Python environment is missing.")
-    locations = [win_desktop()]
+    primary_folders = []
     try:
-        locations.append(win_known_folder("A77F5D77-2E2B-44C3-A6A2-ABA601054A51"))  # Start menu Programs
+        primary_folders.append(win_desktop())
     except Exception:
         pass
-    locations.append(ROOT)
+    try:
+        start_menu = win_known_folder("A77F5D77-2E2B-44C3-A6A2-ABA601054A51")  # Start menu Programs
+        if start_menu not in primary_folders:
+            primary_folders.append(start_menu)
+    except Exception:
+        pass
 
     errors = []
-    for folder in locations:
-        shortcut = folder / "Mongrel Hub.lnk"
-        try:
-            win_create_shortcut(shortcut)
-        except Exception as e:
-            errors.append(f"{shortcut}: {e}")
-            print(f"Could not create shortcut {shortcut}: {e}")
-            # PowerShell is a fallback; pass paths through environment variables, not script text.
-            try:
-                win_shortcut_powershell(shortcut)
-            except Exception as e2:
-                errors.append(str(e2))
-                try:
-                    return win_write_batch_launcher(folder)
-                except Exception as e3:
-                    errors.append(str(e3))
-                    continue
+    created = []
+    for folder in primary_folders:
+        path = _win_write_one_shortcut(folder, errors)
+        if path is not None:
+            created.append(path)
 
-        # Retire the launcher created by the previous installer, if it belongs to this installation.
-        old = folder / "Mongrel Hub.bat"
-        try:
-            if old.is_file():
-                content = old.read_text(encoding="utf-8", errors="ignore")
-                if str(win_venv_python()) in content and "main.py" in content and len(content) < 2000:
-                    old.unlink()
-        except OSError:
-            pass
-        print(f"Launcher: {shortcut}")
-        return shortcut
-    raise RuntimeError("Could not create a Mongrel Hub launcher.\n" + "\n".join(errors))
+    if not created:
+        fallback = _win_write_one_shortcut(ROOT, errors)
+        if fallback is not None:
+            created.append(fallback)
+
+    if not created:
+        raise RuntimeError("Could not create a Mongrel Hub launcher.\n" + "\n".join(errors))
+    return created
+
+
+def win_write_launcher():
+    return win_write_launchers()[0]
 
 
 def win_shortcut_powershell(path):
@@ -862,11 +901,14 @@ def win_setup(force=False):
         except Exception as e:
             print(f"Firewall setup failed: {e}")
 
-    launcher = win_write_launcher()
+    desktop_app = win_install_desktop_app()
+    launchers = win_write_launchers()
     state = {
         "windows_setup": 2,
         "firewall": bool(firewall),
-        "launcher": str(launcher),
+        "launcher": str(launchers[0]),
+        "launchers": [str(p) for p in launchers],
+        "desktop_app": str(desktop_app) if desktop_app else "",
         "root": str(ROOT),
     }
     MARKER.parent.mkdir(parents=True, exist_ok=True)
@@ -954,11 +996,13 @@ def win_install_entry():
                 "was not added or this port is different from 80/8000.",
                 "To retry firewall setup, double-click Install Mongrel Hub.bat again.",
             ])
-        lines.extend([
-            "",
-            f"Launcher: {state['launcher']}",
-            f"Mongrel Hub runs in the background. Log: {data_log}",
-        ])
+        launcher_list = state.get("launchers") or [state["launcher"]]
+        lines.append("")
+        if state.get("desktop_app"):
+            lines.append(f"Desktop app: {state['desktop_app']}")
+        for lp in launcher_list:
+            lines.append(f"Shortcut: {lp}")
+        lines.append(f"Mongrel Hub runs in the background. Log: {data_log}")
         win_message("\n".join(lines), warning=not state.get("firewall"))
     except WinRepairRequired as repair:
         win_delegate_repair(repair.python)
