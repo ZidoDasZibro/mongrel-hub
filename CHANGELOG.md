@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.17.0 (2027-01-01)
+
+Members-only central Discord login and unified Windows installer with the desktop app bundled.
+
+### Changes
+- **Central Discord login (members only):** Discord login now routes through Mongrel Hub Central (`https://mongrel-hub-central.fly.dev`) with no local Discord app setup required. Only members of the Mongrel Horde Discord server are allowed; non-members are rejected in both central and local-credential modes. Works across any local port and LAN devices (phones/tablets).
+- **Clearer login UI:** Both the web dashboard and Flutter login screen now show clear states for logging in, non-member rejection, and central server unreachable, and Flutter no longer opens the browser when login is unavailable.
+- **Unified Windows download & installer:** Windows releases now ship a single `mongrel-hub-v1.17.0-windows.zip` containing both the backend and the Flutter desktop app (`flutter-windows/`). `Install Mongrel Hub.bat` registers the desktop app and creates both Desktop and Start Menu shortcuts that launch through `launcher.py`.
+
 ## 1.16.1 (2026-12-30)
 
 Codebase polish round ahead of org-member testing (no user-visible behavior changes).
