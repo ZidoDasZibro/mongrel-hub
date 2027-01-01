@@ -374,14 +374,14 @@ Full instructions are in the central hub repo.
 
 ## Discord Auth
 
-Set in the environment (or Config) before starting:
+Discord login works out of the box through the hosted Mongrel Hub Central server (`https://mongrel-hub-central.fly.dev`) — org members do **not** need to create a Discord application or configure credentials.
 
-- `DISCORD_CLIENT_ID`
-- `DISCORD_CLIENT_SECRET`
-- `DISCORD_REDIRECT_URI` (e.g. `http://127.0.0.1:8000/api/org/callback`)
+- Access is restricted to members of the Mongrel Horde Discord server (`1246275219866517615`). Non-members are rejected automatically.
+- Works on any local port (80 or 8000–8005) and from phones/tablets on your LAN.
+- Discord OAuth secrets stay on the central server and access tokens are never forwarded to local hubs.
+- You can also click **Continue without login** to use local-only features.
 
-Create the application at https://discord.com/developers/applications.  
-Roles are pulled from the Mongrel Horde server (`1246275219866517615`).
+*(Self-hosters who want fully local OAuth credentials can optionally set `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, and `DISCORD_REDIRECT_URI` in the environment.)*
 
 ---
 

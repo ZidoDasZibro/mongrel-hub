@@ -8,15 +8,29 @@ function sharedOpsError() {
     return orgOpsError || protectedOpsError || "";
 }
 async function loadOrg() {
-    const me = await fetch("/api/org/me").then(r => r.json()).catch(() => ({authenticated: false}));
+    const [me, orgStatus] = await Promise.all([
+        fetch("/api/org/me").then(r => r.ok ? r.json() : {authenticated: false}).catch(() => ({authenticated: false})),
+        fetch("/api/org/status").then(r => r.ok ? r.json() : {central_reachable: false, auth_configured: false}).catch(() => ({central_reachable: false, auth_configured: false}))
+    ]);
     const statusEl = document.getElementById("org-status");
     const permEl = document.getElementById("my-permissions");
     if (me.authenticated) {
-        statusEl.innerHTML = `<div class="stat"><span>Logged in</span><strong>${escapeHtml(me.username)}</strong></div>`;
+        const label = me.global_name || me.username;
+        statusEl.innerHTML = `<div class="stat"><span>Logged in</span><strong>${escapeHtml(label)}</strong></div>`;
         permEl.textContent = "Permissions: " + (me.permissions || []).join(", ");
-    } else {
-        statusEl.innerHTML = `<div class="note">Not logged in. <a href="/api/org/login" style="color:var(--accent)">Login with Discord</a></div>`;
+    } else if (orgStatus.central_reachable === false) {
+        statusEl.innerHTML = `<div class="note">Central login server is unreachable. <a href="#" id="org-retry-link" style="color:var(--accent)">Retry</a> or continue without login.</div>`;
         permEl.textContent = "";
+        document.getElementById("org-retry-link")?.addEventListener("click", (ev) => { ev.preventDefault(); loadOrg(); });
+    } else if (orgStatus.auth_configured === false) {
+        statusEl.innerHTML = `<div class="note">Discord login is currently unavailable. You can continue without login.</div>`;
+        permEl.textContent = "";
+    } else {
+        statusEl.innerHTML = `<div class="note">Not logged in. <a href="/api/org/login" id="org-login-link" style="color:var(--accent)">Login with Discord</a> <span style="opacity:0.75">(Mongrel Horde members only)</span></div>`;
+        permEl.textContent = "";
+        document.getElementById("org-login-link")?.addEventListener("click", () => {
+            statusEl.innerHTML = `<div class="note">Logging in with Discord…</div>`;
+        });
     }
 
     let ops = {};
