@@ -18,3 +18,6 @@ flutter-app/**/*.iml
 
 # Local ship hologram cache, filled on demand or by scripts/precache_ship_models.py
 data/ship-models/
+
+# Local release packaging output
+dist-release/

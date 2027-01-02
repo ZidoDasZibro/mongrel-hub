@@ -93,6 +93,18 @@ jobs:
             throw "flutter-windows/mongrel_hub.exe missing from staged Windows package."
           }
 
+          # Second-screen mode must ship in every Windows release.
+          foreach ($required in @("second_screen.py", "launcher.py", "setup.py", "install.py")) {
+            if (-not (Test-Path (Join-Path $root $required))) {
+              throw "$required missing from staged Windows package."
+            }
+          }
+          foreach ($forbidden in @("spin_check.py", ".spinignore")) {
+            if (Test-Path (Join-Path $root $forbidden)) {
+              throw "$forbidden must not be included in the Windows package."
+            }
+          }
+
           $zipName = "mongrel-hub-$tag-windows.zip"
           if (Test-Path $zipName) { Remove-Item -Force $zipName }
           Compress-Archive -Path $root -DestinationPath $zipName -Force

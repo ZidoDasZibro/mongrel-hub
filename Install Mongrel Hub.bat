@@ -22,6 +22,12 @@ set "MH_LAUNCH="
 if /I "%~1"=="--launch" set "MH_LAUNCH=1"
 set "MH_CONSOLE="
 if /I "%~1"=="--console" set "MH_CONSOLE=1"
+set "MH_SECOND="
+if /I "%~1"=="--second-screen" set "MH_SECOND=1"
+set "MH_SECOND_VIEW=%~2"
+set "MH_INSTALL_SECOND="
+if /I "%~1"=="--install-second-screen" set "MH_INSTALL_SECOND=1"
+set "MH_SECOND_HUB=%~2"
 set "MH_TEMP=%TEMP%"
 if not defined MH_TEMP set "MH_TEMP=%LOCALAPPDATA%\Temp"
 set "MH_HANDOFF=%MH_TEMP%\mongrel-handoff-%RANDOM%-%RANDOM%-%RANDOM%.tmp"
@@ -57,7 +63,28 @@ if not defined MH_PY goto no_python
 set "MH_SCRIPT=install.py"
 if defined MH_LAUNCH set "MH_SCRIPT=launcher.py"
 if defined MH_CONSOLE set "MH_SCRIPT=main.py"
+if defined MH_SECOND goto second_launch_fallback
+if defined MH_INSTALL_SECOND goto second_fallback
 "%MH_PY%" "%CD%\%MH_SCRIPT%"
+set "MH_RC=%ERRORLEVEL%"
+goto finish
+
+:second_launch_fallback
+if defined MH_SECOND_VIEW goto second_launch_view
+"%MH_PY%" "%CD%\launcher.py" --second-screen
+set "MH_RC=%ERRORLEVEL%"
+goto finish
+:second_launch_view
+"%MH_PY%" "%CD%\launcher.py" --second-screen %MH_SECOND_VIEW%
+set "MH_RC=%ERRORLEVEL%"
+goto finish
+:second_fallback
+if defined MH_SECOND_HUB goto second_fallback_hub
+"%MH_PY%" "%CD%\setup.py" --second-screen
+set "MH_RC=%ERRORLEVEL%"
+goto finish
+:second_fallback_hub
+"%MH_PY%" "%CD%\setup.py" --second-screen --hub "%MH_SECOND_HUB%"
 set "MH_RC=%ERRORLEVEL%"
 goto finish
 
@@ -418,8 +445,19 @@ try {
             $targetScript = Join-Path $root 'install.py'
             if ($env:MH_LAUNCH -eq '1') { $targetScript = Join-Path $root 'launcher.py' }
             if ($env:MH_CONSOLE -eq '1') { $targetScript = Join-Path $root 'main.py' }
+            $secondArgs = @()
+            if ($env:MH_SECOND -eq '1') {
+                $targetScript = Join-Path $root 'launcher.py'
+                $secondArgs = @('--second-screen')
+                if ($env:MH_SECOND_VIEW) { $secondArgs += @($env:MH_SECOND_VIEW) }
+            }
+            if ($env:MH_INSTALL_SECOND -eq '1') {
+                $targetScript = Join-Path $root 'setup.py'
+                $secondArgs = @('--second-screen')
+                if ($env:MH_SECOND_HUB) { $secondArgs += @('--hub', $env:MH_SECOND_HUB) }
+            }
             $ErrorActionPreference = 'Continue'
-            & $python $targetScript
+            & $python $targetScript @secondArgs
             $exitCode = $LASTEXITCODE
             if ($null -eq $exitCode) { $exitCode = 1 }
             if ($exitCode -ne 0 -and -not [IO.File]::Exists($errorFlag)) {

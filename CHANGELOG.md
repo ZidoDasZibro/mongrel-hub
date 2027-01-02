@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.18.0 (2027-01-02)
+
+Second-screen mode is now part of every release.
+
+### Changes
+- **Second screen mode:** A laptop or second PC can show and control the Mongrel Hub on the PC that runs Star Citizen. The new launcher never starts this device's own backend and stops it when the hub is on another computer. The hub address comes from the saved setting, the last address that worked, or mongrel-hub.local.
+- **Linux:** mongrel-hub-second-screen.sh and the optional shortcut "Mongrel Hub – Second Screen (PC)", installed with python3 install.py --second-screen --hub http://<PC-IP>. Right-click actions open the compact MFD, 3D starmap and deck controls in the browser.
+- **Windows:** launcher.py --second-screen or Install Mongrel Hub.bat --second-screen. Install Mongrel Hub.bat --install-second-screen adds the "Mongrel Hub - Second Screen (PC)" shortcuts to the Desktop and Start Menu.
+- **Flutter:** The login screen has "Second screen / connect to another hub", which opens the hub connection dialog. Second-screen windows keep their own hub address, separate from local use.
+- **Version check:** When connecting, second-screen mode compares its own version with the hub's /api/health version and shows "Update available" or "Version mismatch" when they differ. The launcher and second-screen files read the version from main.py.
+- **Release checks:** The PR smoke check fails if second-screen files are missing from the Linux or Windows package layout, or if versions differ between main.py, pubspec.yaml, the changelog and the launchers. scripts/package_linux_release.sh builds the Linux tarball and checks its contents.
+
 ## 1.17.1 (2027-01-02)
 
 ### Changes
