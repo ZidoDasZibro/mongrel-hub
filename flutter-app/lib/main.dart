@@ -38,12 +38,14 @@ class _AuthGate extends StatefulWidget {
 class _AuthGateState extends State<_AuthGate> {
   bool _entered = false;
   String? _token;
+  late String? _hubUrl = widget.hubUrl;
 
   @override
   Widget build(BuildContext context) {
     if (!_entered) {
       return LoginScreen(
-        hubUrl: widget.hubUrl,
+        hubUrl: _hubUrl,
+        onHubChanged: (url) => setState(() => _hubUrl = url),
         onLoggedIn: (token) => setState(() {
           _token = token;
           _entered = true;
@@ -54,6 +56,6 @@ class _AuthGateState extends State<_AuthGate> {
         }),
       );
     }
-    return DashboardScreen(hubUrl: widget.hubUrl, token: _token);
+    return DashboardScreen(hubUrl: _hubUrl, token: _token);
   }
 }

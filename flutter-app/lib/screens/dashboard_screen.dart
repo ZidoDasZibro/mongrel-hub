@@ -297,6 +297,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Column(
             children: [
               _header(),
+              if (hubVersionNotice(status['version']?.toString()) != null)
+                Container(
+                  key: const ValueKey('hub-version-notice'),
+                  width: double.infinity,
+                  color: const Color(0xFF3A2A05),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Text(
+                    hubVersionNotice(status['version']?.toString())!,
+                    style: MongrelTheme.monoStyle(
+                        size: 11, color: MongrelTheme.statusWarn),
+                  ),
+                ),
               Expanded(
                 child: loading
                     ? const Center(

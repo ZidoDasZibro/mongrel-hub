@@ -245,6 +245,69 @@ Scan the QR code with the device camera, or type the URL into its browser.
 
 To use a second Linux PC or laptop as a second screen, install the Linux release there and open the desktop app's hub connection dialog (the **LIVE / OFFLINE** pill), then enter the address of the PC that runs Star Citizen, for example `http://<PC-IP>` or `http://mongrel-hub.local`. The app then shows and controls that PC's live data. The compact MFD (`/mfd`), deck (`/deck`) and 3D starmap (`/starmap`) also open in any browser. The second device's own backend is not needed for this.
 
+## Second screen mode
+
+Second screen mode turns a laptop or second PC into a display and controller for the Mongrel Hub on the PC that runs Star Citizen. It ships in every Linux and Windows release and always has the same version as the rest of that release.
+
+**What it does**
+
+- Opens the Mongrel Hub desktop app connected to the hub on the other PC. The app shows the full dashboard (flight, map, mining, on foot, fleet, org and more).
+- Never starts this device's own backend. If this device's backend is running and the hub is on another computer, second screen mode stops it, because it is not needed.
+- Keeps its own hub address, separate from the normal "Mongrel Hub" launcher, so local use still opens this device's own hub.
+- Compares its version with the other hub's version (`/api/health`). If they differ, it shows **Update available** (the other hub is newer) or **Version mismatch** (the other hub is older). The Flutter app shows the same notice on the login screen and above the dashboard.
+
+**Hub address**
+
+The address is chosen in this order:
+
+1. `--hub URL` on the command line (also saved)
+2. the saved address (`second-screen.json` in the Mongrel Hub config folder: `~/.config/mongrel-hub/` on Linux, `%APPDATA%\mongrel-hub\` on Windows)
+3. the last address that worked
+4. `http://mongrel-hub.local`
+
+If none of these answers and a terminal is open, the launcher asks for the address. To save an address without opening anything: `./mongrel-hub-second-screen.sh --set-hub http://<PC-IP>` (Linux) or `python launcher.py --second-screen --set-hub http://<PC-IP>` (Windows).
+
+**Linux**
+
+Install the optional shortcut once, from the extracted release folder:
+
+```bash
+python3 install.py --second-screen --hub http://<PC-IP>
+```
+
+This adds **Mongrel Hub – Second Screen (PC)** to the application menu and the desktop. Right-click it to open the compact MFD, the 3D starmap or the deck controls of the other PC in the browser. From a terminal:
+
+```bash
+./mongrel-hub-second-screen.sh            # desktop app as second screen
+./mongrel-hub-second-screen.sh mfd        # compact MFD in the browser
+./mongrel-hub-second-screen.sh starmap    # 3D starmap in the browser
+./mongrel-hub-second-screen.sh deck       # deck controls in the browser
+./mongrel-hub-second-screen.sh dashboard  # web dashboard in the browser
+```
+
+**Windows**
+
+Add the optional shortcuts once, from the extracted release folder:
+
+```bat
+"Install Mongrel Hub.bat" --install-second-screen http://<PC-IP>
+```
+
+This adds **Mongrel Hub - Second Screen (PC)** to the Desktop and the Start Menu. To start second screen mode directly:
+
+```bat
+"Install Mongrel Hub.bat" --second-screen
+python launcher.py --second-screen mfd
+```
+
+**Flutter app**
+
+On the login screen, **Second screen / connect to another hub** opens the hub connection dialog. Enter the other PC's address, test it and save. Inside the dashboard, the **LIVE / OFFLINE** pill opens the same dialog.
+
+**Updating**
+
+Install the new release over the old folder as usual. The second-screen launcher and shortcuts are part of the release, so they are updated together with the hub. The saved hub address is kept in the config folder.
+
 
 ---
 

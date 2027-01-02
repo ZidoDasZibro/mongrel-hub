@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../services/hub_api.dart';
 import '../services/hub_settings.dart';
+import '../widgets/hub_connection_dialog.dart';
 import '../theme/mongrel_theme.dart';
 
 /// Creates a random URL-safe nonce (32 characters) for one Discord login attempt.
@@ -25,6 +26,9 @@ class LoginScreen extends StatefulWidget {
   /// Called when the user chooses to use the app without logging in.
   final VoidCallback onSkip;
 
+  /// Called with a new hub URL chosen through "Second screen / connect to another hub".
+  final void Function(String url)? onHubChanged;
+
   /// Hub base URL (saved setting or platform default).
   final String? hubUrl;
 
@@ -41,6 +45,7 @@ class LoginScreen extends StatefulWidget {
     super.key,
     required this.onLoggedIn,
     required this.onSkip,
+    this.onHubChanged,
     this.hubUrl,
     this.api,
     this.launcher,
@@ -53,12 +58,46 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  late final HubApi api =
+  late HubApi api =
       widget.api ?? HubApi(baseUrl: widget.hubUrl ?? defaultHubUrl());
   late final bool _ownsApi = widget.api == null;
   bool waiting = false;
   bool _cancelled = false;
   String? error;
+  String? versionNotice;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_checkVersion());
+  }
+
+  Future<void> _checkVersion() async {
+    try {
+      final status = await api.hubStatus();
+      final notice = hubVersionNotice(status['version']?.toString());
+      if (mounted && notice != versionNotice) {
+        setState(() => versionNotice = notice);
+      }
+    } catch (_) {
+      // Hub unreachable: the login attempt shows its own error.
+    }
+  }
+
+  Future<void> _connectToAnotherHub() async {
+    final chosen = await showHubConnectionDialog(context, api.baseUrl);
+    if (chosen == null || !mounted || chosen == api.baseUrl) return;
+    await HubSettings.save(chosen);
+    if (!mounted) return;
+    if (_ownsApi) api.close();
+    setState(() {
+      api = HubApi(baseUrl: chosen);
+      error = null;
+      versionNotice = null;
+    });
+    widget.onHubChanged?.call(chosen);
+    unawaited(_checkVersion());
+  }
 
   @override
   void dispose() {
@@ -209,6 +248,21 @@ class _LoginScreenState extends State<LoginScreen> {
                     onPressed: _cancel,
                     child: const Text('Cancel'),
                   ),
+                TextButton.icon(
+                  key: const Key('second-screen-connect'),
+                  onPressed: waiting ? null : _connectToAnotherHub,
+                  icon: const Icon(Icons.devices_other, size: 18),
+                  label: const Text('Second screen / connect to another hub'),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    'Hub: ' + api.baseUrl,
+                    key: const Key('login-hub-url'),
+                    style: const TextStyle(
+                        color: MongrelTheme.textSecondary, fontSize: 11),
+                  ),
+                ),
                 TextButton(
                   key: const Key('continue-without-login'),
                   onPressed: waiting ? null : widget.onSkip,
@@ -217,6 +271,15 @@ class _LoginScreenState extends State<LoginScreen> {
                     style: TextStyle(color: MongrelTheme.textSecondary),
                   ),
                 ),
+                if (versionNotice != null) ...[
+                  const SizedBox(height: 16),
+                  Text(
+                    versionNotice!,
+                    key: const Key('login-version-notice'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: MongrelTheme.statusWarn),
+                  ),
+                ],
                 if (error != null) ...[
                   const SizedBox(height: 16),
                   Text(

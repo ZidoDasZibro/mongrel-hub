@@ -122,6 +122,9 @@ jobs:
           print("Syntax checks passed.")
           PY
 
+      - name: Check second-screen release files and versions
+        run: venv/bin/python scripts/check_second_screen.py
+
       - name: Check for duplicate routes
         run: |
           venv/bin/python - <<'PY'

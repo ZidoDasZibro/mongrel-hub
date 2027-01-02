@@ -1268,6 +1268,158 @@ StartupNotify=true
     return written
 
 
+
+SECOND_SCREEN_NAME = "Mongrel Hub \u2013 Second Screen (PC)"
+
+
+def linux_install_second_screen(home: Path, hub: str = None):
+    """Install the optional second-screen shortcut in the menu and on the desktop."""
+    import second_screen
+    if hub:
+        url = second_screen.normalize_hub_url(hub)
+        if not url:
+            raise RuntimeError(f"Not a valid hub address: {hub}")
+        second_screen.save_config(hub_url=url)
+        print(f"Second-screen hub address: {url}")
+    script = ROOT / "mongrel-hub-second-screen.sh"
+    icon = ROOT / "static" / "mongrel-logo.png"
+    entry = f"""[Desktop Entry]
+Version=1.0
+Type=Application
+Name={SECOND_SCREEN_NAME}
+Comment=Show and control the live Mongrel Hub on another PC
+Exec={script}
+Path={ROOT}
+Icon={icon}
+Terminal=false
+Categories=Network;
+Actions=MFD;Starmap;Deck;
+
+[Desktop Action MFD]
+Name=Open compact MFD in browser
+Exec={script} mfd
+
+[Desktop Action Starmap]
+Name=Open 3D starmap in browser
+Exec={script} starmap
+
+[Desktop Action Deck]
+Name=Open deck controls in browser
+Exec={script} deck
+"""
+    written = []
+    app_dir = home / ".local" / "share" / "applications"
+    app_dir.mkdir(parents=True, exist_ok=True)
+    targets = [app_dir / "mongrel-hub-second-screen.desktop"]
+    desktop_dir = home / "Desktop"
+    if desktop_dir.is_dir():
+        targets.append(desktop_dir / "Mongrel Hub - Second Screen (PC).desktop")
+    for target in targets:
+        target.write_text(entry, encoding="utf-8")
+        os.chmod(target, 0o755)
+        written.append(target)
+    return written
+
+
+def win_second_screen_shortcut(path: Path):
+    """Create a Windows shortcut that starts second-screen mode."""
+    import base64
+    ps = win_powershell()
+    if not ps:
+        raise RuntimeError("PowerShell is unavailable.")
+    bat = ROOT / "Install Mongrel Hub.bat"
+    script = (
+        "$ErrorActionPreference='Stop';"
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:MH_LINK);"
+        "$s.TargetPath=$env:MH_TARGET;"
+        "$s.Arguments=$env:MH_ARGS;"
+        "$s.WorkingDirectory=$env:MH_WORKDIR;"
+        "$s.Description='Show a Mongrel Hub on another PC';"
+        "$icon=$env:MH_ICON;"
+        "if ($icon) { $s.IconLocation=$icon };"
+        "$s.Save();"
+    )
+    exe = ROOT / "flutter-windows" / "mongrel_hub.exe"
+    env = win_env()
+    env.update({
+        "MH_LINK": str(path),
+        "MH_TARGET": str(bat),
+        "MH_ARGS": "--second-screen",
+        "MH_WORKDIR": str(ROOT),
+        "MH_ICON": (str(exe) + ",0") if exe.is_file() else "",
+    })
+    path.parent.mkdir(parents=True, exist_ok=True)
+    encoded = base64.b64encode(script.encode("utf-16le")).decode("ascii")
+    subprocess.run(
+        [str(ps), "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded],
+        env=env, cwd=str(ROOT), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        timeout=30, check=True, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if not path.is_file():
+        raise RuntimeError(f"Shortcut was not created: {path}")
+    return path
+
+
+def win_install_second_screen(hub: str = None):
+    """Create the optional second-screen shortcuts on the Desktop and in the Start Menu."""
+    import second_screen
+    if hub:
+        url = second_screen.normalize_hub_url(hub)
+        if not url:
+            raise RuntimeError(f"Not a valid hub address: {hub}")
+        second_screen.save_config(hub_url=url)
+        print(f"Second-screen hub address: {url}")
+    folders = []
+    for getter in (win_desktop, lambda: win_known_folder("A77F5D77-2E2B-44C3-A6A2-ABA601054A51")):
+        try:
+            folder = getter()
+            if folder not in folders:
+                folders.append(folder)
+        except Exception:
+            pass
+    created = []
+    for folder in folders or [ROOT]:
+        try:
+            created.append(win_second_screen_shortcut(folder / "Mongrel Hub - Second Screen (PC).lnk"))
+        except Exception as e:
+            print(f"Could not create second-screen shortcut in {folder}: {e}")
+    if not created:
+        raise RuntimeError("Could not create the second-screen shortcut.")
+    return created
+
+
+def second_screen_setup_cli(argv):
+    """Install the optional second-screen shortcut (Linux and Windows). Does not start a backend."""
+    import argparse
+    parser = argparse.ArgumentParser(description="Add the Mongrel Hub second-screen shortcut")
+    parser.add_argument("--second-screen", action="store_true")
+    parser.add_argument("--hub", metavar="URL", help="Address of the Mongrel Hub on the other PC")
+    args = parser.parse_args(argv)
+    if args.hub and not args.second_screen:
+        parser.error("--hub requires --second-screen")
+    hub = args.hub
+    if not hub and sys.stdin and sys.stdin.isatty():
+        try:
+            hub = input("Address of the Mongrel Hub on the other PC (e.g. http://192.168.1.20), empty to detect it automatically: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            hub = ""
+    if IS_WINDOWS:
+        win_init()
+        if not win_valid_venv():
+            with win_lock():
+                win_prepare_environment()
+        written = win_install_second_screen(hub or None)
+    else:
+        if not args.hub and hub:
+            pass
+        written = linux_install_second_screen(Path.home(), hub or None)
+        written = linux_install_desktop_launcher(Path.home()) + written
+    for item in written:
+        print(f"Shortcut: {item}")
+    print("Second screen mode is ready. It never starts this device's own backend.")
+    return 0
+
+
 def linux_install_autostart(home: Path = None):
     """Install and enable a generic user-level systemd service for Mongrel Hub."""
     if home is None:
@@ -1490,6 +1642,8 @@ def ensure_setup():
 
 
 if __name__ == "__main__":
+    if "--second-screen" in sys.argv[1:]:
+        sys.exit(second_screen_setup_cli(sys.argv[1:]))
     if IS_WINDOWS:
         if "--windows-firewall" in sys.argv[1:]:
             sys.exit(win_firewall_helper())

@@ -12,7 +12,7 @@ Optional flags on Linux:
 """
 import sys
 
-if __name__ == "__main__" and sys.platform == "win32":
+if __name__ == "__main__" and sys.platform == "win32" and "--second-screen" not in sys.argv[1:]:
     try:
         from setup import win_install_entry
     except Exception as error:
@@ -27,6 +27,11 @@ if __name__ == "__main__" and sys.platform == "win32":
         )
         sys.exit(1)
     win_install_entry()
+elif "--second-screen" in sys.argv[1:]:
+    from setup import second_screen_setup_cli
+
+    if __name__ == "__main__":
+        sys.exit(second_screen_setup_cli(sys.argv[1:]))
 else:
     from setup import linux_install_cli
 

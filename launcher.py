@@ -388,9 +388,43 @@ def main(argv=None):
     parser.add_argument("--check", action="store_true", help=argparse.SUPPRESS)
     parser.add_argument("--configure-app", metavar="PATH", help="Save the Flutter desktop app path")
     parser.add_argument("--app-workdir", metavar="DIR", help="Working directory for --configure-app")
-    args = parser.parse_args(argv)
+    parser.add_argument("--second-screen", nargs="?", const="app", default=None,
+                        choices=["app", "dashboard", "mfd", "starmap", "deck"],
+                        help="Second screen mode: show a hub on another PC without starting this device's backend")
+    parser.add_argument("--hub", metavar="URL", help="With --second-screen: address of the hub on the other PC")
+    parser.add_argument("--set-hub", metavar="URL", help="With --second-screen: save the other PC's hub address")
+    parser.add_argument("--show-config", action="store_true", help="With --second-screen: show saved second-screen settings")
+    parser.add_argument("--version", action="store_true", help="Show the Mongrel Hub version")
+    args, extra = parser.parse_known_args(argv)
+    if extra and args.second_screen is None and not args.version:
+        parser.error("unrecognized arguments: " + " ".join(extra))
 
     try:
+        if args.version:
+            import second_screen
+            print(second_screen.local_version())
+            return 0
+        if args.second_screen is not None or args.set_hub or args.show_config:
+            import second_screen
+            forwarded = [args.second_screen or "app", *extra]
+            if args.hub:
+                forwarded += ["--hub", args.hub]
+            if args.set_hub:
+                forwarded += ["--set-hub", args.set_hub]
+            if args.show_config:
+                forwarded.append("--show-config")
+            if args.dry_run or os.getenv("MONGREL_HUB_DRY_RUN") == "1":
+                forwarded.append("--dry-run")
+            return second_screen.main(forwarded)
+
+        # Local use: close a second-screen window first so it is not mistaken for the local app.
+        if not (args.dry_run or os.getenv("MONGREL_HUB_DRY_RUN") == "1"):
+            try:
+                import second_screen
+                second_screen.close_second_screen_app()
+            except Exception:
+                pass
+
         requested = args.port if args.port is not None else parse_port(os.getenv("MONGREL_PORT", "80"))
         dry = args.dry_run or os.getenv("MONGREL_HUB_DRY_RUN") == "1"
 
